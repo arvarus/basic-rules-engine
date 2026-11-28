@@ -1,5 +1,5 @@
 {
-  "name": "@arvarus/basic-rules-engine",
+  "name": "@arvarus/barn-benveg",
   "version": "3.0.1",
   "description": "rule engine",
   "main": "bin/index.js",
@@ -29,7 +29,7 @@
   },
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/arvarus/basic-rules-engine.git"
+    "url": "git+https://github.com/arvarus/barn-benveg.git"
   },
   "type": "module",
   "overrides": {
