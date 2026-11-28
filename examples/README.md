@@ -1,6 +1,6 @@
 # Examples
 
-Runnable examples for `@arvarus/basic-rules-engine`.
+Runnable examples for `@arvarus/barn-benveg`.
 
 These files import the compiled engine from `../bin`, so build the project first:
 

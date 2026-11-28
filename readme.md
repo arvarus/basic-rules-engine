@@ -1,4 +1,4 @@
-# @arvarus/basic-rules-engine
+# @arvarus/barn-benveg
 
 A simple, async rule engine for TypeScript/JavaScript.
 
@@ -9,8 +9,28 @@ The engine takes a **context** (immutable, deep-frozen input), a list of **rules
 ## Installation
 
 ```bash
-npm install @arvarus/basic-rules-engine
+npm install @arvarus/barn-benveg
 ```
+
+## Migrating from @arvarus/basic-rules-engine
+
+This package is the new name of `@arvarus/basic-rules-engine` (4.0.0 is the first release under the new name). The API is unchanged. To migrate:
+
+1. Install the new package and remove the old one:
+
+   ```bash
+   npm uninstall @arvarus/basic-rules-engine
+   npm install @arvarus/barn-benveg
+   ```
+
+2. Update your imports:
+
+   ```diff
+   - import Engine from '@arvarus/basic-rules-engine';
+   + import Engine from '@arvarus/barn-benveg';
+   ```
+
+The old package is deprecated and will not receive further updates.
 
 ## Usage
 
@@ -25,7 +45,7 @@ console.log(ruleEngine.getResult());
 ## Example
 
 ```javascript
-import Engine from '@arvarus/basic-rules-engine';
+import Engine from '@arvarus/barn-benveg';
 
 const context = { startValue: 0, endValue: 3 };
 const initialResult = {};
@@ -60,11 +80,11 @@ console.log(ruleEngine.getResult());
 // { count: 3, flag: true }
 ```
 
-More runnable examples live in the [examples/](https://github.com/arvarus/basic-rules-engine/tree/master/examples) folder (not included in the npm package):
+More runnable examples live in the [examples/](https://github.com/arvarus/barn-benveg/tree/master/examples) folder (not included in the npm package):
 
-- [01-counter.js](https://github.com/arvarus/basic-rules-engine/blob/master/examples/01-counter.js) — the basics: context, rules, result merging
-- [02-shopping-cart.js](https://github.com/arvarus/basic-rules-engine/blob/master/examples/02-shopping-cart.js) — ordered business rules (pricing and discounts)
-- [03-approval-workflow.js](https://github.com/arvarus/basic-rules-engine/blob/master/examples/03-approval-workflow.js) — `swapBuffer` and `maxIterations`
+- [01-counter.js](https://github.com/arvarus/barn-benveg/blob/master/examples/01-counter.js) — the basics: context, rules, result merging
+- [02-shopping-cart.js](https://github.com/arvarus/barn-benveg/blob/master/examples/02-shopping-cart.js) — ordered business rules (pricing and discounts)
+- [03-approval-workflow.js](https://github.com/arvarus/barn-benveg/blob/master/examples/03-approval-workflow.js) — `swapBuffer` and `maxIterations`
 
 ## API
 
@@ -122,6 +142,7 @@ The package has no runtime dependencies. Tests enforce 100% code coverage (`cove
 
 ## History
 
+- 4.0.x: (Breaking change) package renamed from `@arvarus/basic-rules-engine` to `@arvarus/barn-benveg` (API unchanged)
 - 3.0.x: 
   - simplified build (no more `copyfiles`)
   - `setInitialResult` accepts a partial result
