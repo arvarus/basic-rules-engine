@@ -8,6 +8,7 @@ export default tseslint.config(
     ignores: [
       'bin',
       'coverage',
+      'docs',
       'examples',
       'node_modules',
       'eslint.**',

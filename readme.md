@@ -2,6 +2,8 @@
 
 A simple, async rule engine for TypeScript/JavaScript.
 
+**Documentation:** <https://arvarus.github.io/barn-benveg/>
+
 ## How it works
 
 The engine takes a **context** (immutable, deep-frozen input), a list of **rules**, and an optional initial **result**. On each iteration, it finds the first rule whose `evaluate` function returns `true` and runs its `action`, which returns partial updates merged into the result. This repeats until no rule evaluates to `true`.

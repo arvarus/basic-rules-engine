@@ -21,6 +21,10 @@
   "scripts": {
     "compile": "tsc -b tsconfig.build.json",
     "compile:clean": "tsc -b tsconfig.build.json --clean",
+    "docs:api": "typedoc",
+    "docs:build": "npm run docs:api && vitepress build docs",
+    "docs:dev": "npm run docs:api && vitepress dev docs",
+    "docs:preview": "vitepress preview docs",
     "format": "prettier --write \"**/*.{ts,json}\"",
     "lint": "eslint .",
     "lint:fix": "eslint . --fix",
@@ -33,7 +37,10 @@
   },
   "type": "module",
   "overrides": {
-    "brace-expansion": "^5.0.5"
+    "brace-expansion": "^5.0.5",
+    "vitepress": {
+      "vite": "^6.4.5"
+    }
   },
   "devDependencies": {
     "@commitlint/cli": "^21.2.4",
@@ -48,7 +55,11 @@
     "prettier": "^3.9.5",
     "ts-jest": "^29.4.11",
     "ts-node": "^10.9.2",
+    "typedoc": "^0.28.20",
+    "typedoc-plugin-markdown": "^4.14.1",
+    "typedoc-vitepress-theme": "^1.1.4",
     "typescript": "^6.0.3",
-    "typescript-eslint": "^8.63.0"
+    "typescript-eslint": "^8.63.0",
+    "vitepress": "^1.6.4"
   }
 }

@@ -1,3 +1,6 @@
 bin
 coverage
 node_modules
+docs/reference/
+docs/.vitepress/cache/
+docs/.vitepress/dist/

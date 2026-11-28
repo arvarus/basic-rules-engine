@@ -14,37 +14,114 @@
  * You should have received a copy of the GNU General Public License
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
+/**
+ * The immutable input of the engine.
+ *
+ * The engine deep-freezes it when it is created, so rules can read it but never change it.
+ */
 type Context = object;
 
+/**
+ * The state built by the rules.
+ *
+ * Each `action` returns a partial result, which the engine merges (shallowly) into the current
+ * result. The result is empty until a rule sets something, so rules read and return a `Partial`
+ * of it.
+ */
 type Result = object;
 
+/**
+ * Mutable storage local to one rule, shared between its `evaluate` and its `action`.
+ *
+ * It is reachable through `this.swapBuffer`, so `evaluate` and `action` must be regular functions
+ * (not arrow functions) to use it.
+ */
 type SwapBuffer = object;
 
+/**
+ * Options of {@link RuleEngine.run}.
+ */
 interface RunOptions {
+  /**
+   * Maximum number of rule executions before `run` throws, which prevents infinite loops.
+   *
+   * @defaultValue 1000
+   */
   maxIterations?: number;
 }
 
+/**
+ * A rule: a condition and the update to apply when the condition holds.
+ *
+ * @typeParam C - Type of the context.
+ * @typeParam R - Type of the result.
+ * @typeParam S - Type of the swap buffer.
+ */
 type Rule<
   C extends Context = Context,
   R extends Result = Result,
   S extends SwapBuffer = SwapBuffer,
 > = {
+  /** Optional label of the rule, for readability and debugging. Not used by the engine. */
   name?: string;
+  /** Optional mutable storage local to the rule, shared between `evaluate` and `action`. */
   swapBuffer?: S;
+  /**
+   * Tells whether the rule applies. It must resolve to a boolean and must not change the context
+   * or the result.
+   */
   evaluate: (context: C, result: Partial<R>) => Promise<boolean>;
+  /**
+   * Computes the update to apply when the rule applies. It must not change the context or the
+   * result: return the properties to set, which are merged into the result.
+   */
   action: (context: C, result: Partial<R>) => Promise<Partial<R>>;
 };
 
+/**
+ * Constructor of the engine, which is the default export of the package.
+ *
+ * @param context - The immutable input data, deep-frozen by the engine.
+ * @param rules - The ordered list of rules. Defaults to an empty list.
+ * @param initialResult - The starting result. Defaults to an empty object.
+ */
 type RuleEngineConstructor = new <C extends Context = Context, R extends Result = Result>(
   context: C,
   rules?: Array<Rule<C, R>>,
   initialResult?: Partial<R>,
 ) => RuleEngine<C, R>;
 
+/**
+ * An engine instance.
+ *
+ * @typeParam C - Type of the context.
+ * @typeParam R - Type of the result.
+ */
 type RuleEngine<C extends Context = Context, R extends Result = Result> = {
+  /** Returns the current result. */
   getResult: () => Partial<R>;
+  /**
+   * Replaces the current result.
+   *
+   * @param result - The new result, which may be partial.
+   * @returns The engine, for chaining.
+   */
   setInitialResult: (result: Partial<R>) => RuleEngine<C, R>;
+  /**
+   * Replaces the list of rules.
+   *
+   * @param rules - The new ordered list of rules.
+   * @returns The engine, for chaining.
+   */
   setRules: (rules: Array<Rule<C, R>>) => RuleEngine<C, R>;
+  /**
+   * Runs the rules until none applies: the first rule whose `evaluate` resolves to `true` has its
+   * `action` executed and merged into the result, then the evaluation restarts from the first rule.
+   *
+   * @param options - Run options.
+   * @returns The final result.
+   * @throws Error if more than `maxIterations` rules would be executed.
+   */
   run: (options?: RunOptions) => Promise<Partial<R>>;
 };
 

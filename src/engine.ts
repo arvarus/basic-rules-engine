@@ -26,6 +26,15 @@ import type {
 
 const DEFAULT_MAX_ITERATIONS = 1000;
 
+/**
+ * The rule engine, which is the default export of the package.
+ *
+ * @example
+ * ```ts
+ * const engine = new Engine({ limit: 3 }, rules);
+ * const result = await engine.run();
+ * ```
+ */
 const Engine: RuleEngineConstructor = class<
   C extends Context = Context,
   R extends Result = Result,
