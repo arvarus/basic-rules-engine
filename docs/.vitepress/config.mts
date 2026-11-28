@@ -16,8 +16,8 @@ export default defineConfig({
   title: 'barn-benveg',
   description: 'A simple, async rule engine for TypeScript and JavaScript.',
   lang: 'en-US',
-  // Published on GitHub Pages at https://arvarus.github.io/barn-benveg/.
-  base: '/barn-benveg/',
+  // Published on GitHub Pages at https://barn-benveg.arvarus.com/.
+  base: '/',
   cleanUrls: true,
   lastUpdated: true,
   themeConfig: {

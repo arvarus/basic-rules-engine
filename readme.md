@@ -2,7 +2,7 @@
 
 A simple, async rule engine for TypeScript/JavaScript.
 
-**Documentation:** <https://arvarus.github.io/barn-benveg/>
+**Documentation:** <https://barn-benveg.arvarus.com/>
 
 ## How it works
 
