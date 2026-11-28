@@ -140,6 +140,12 @@ npm run format    # format with Prettier
 
 The package has no runtime dependencies. Tests enforce 100% code coverage (`coverageThreshold` in `jest.config.ts`).
 
+## Contributing
+
+Commits and pull request titles follow [Conventional Commits](https://www.conventionalcommits.org/en/v1.0.0/) (`feat: …`, `fix: …`, `docs: …`, `ci: …`), checked by commitlint in CI. Pull requests are squash-merged, so the title becomes the commit message.
+
+Releases are automated by [release-please](https://github.com/googleapis/release-please): a release pull request is kept open on `master` (version bump and `CHANGELOG.md` from the commits); merging it creates the tag and the GitHub release, then publishes the package to npm.
+
 ## History
 
 - 4.0.x: (Breaking change) package renamed from `@arvarus/basic-rules-engine` to `@arvarus/barn-benveg` (API unchanged)
