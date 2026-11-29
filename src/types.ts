@@ -87,8 +87,10 @@ type Rule<
  * Constructor of the engine, which is the default export of the package.
  *
  * @param context - The immutable input data, deep-frozen by the engine.
- * @param rules - The ordered list of rules. Defaults to an empty list.
+ * @param rules - The ordered list of rules, copied by the engine (the rule objects are not).
+ * Defaults to an empty list.
  * @param initialResult - The starting result. Defaults to an empty object.
+ * @throws TypeError if `rules` is not an array (`null` included).
  */
 type RuleEngineConstructor = new <C extends Context = Context, R extends Result = Result>(
   context: C,
@@ -110,13 +112,17 @@ type RuleEngine<C extends Context = Context, R extends Result = Result> = {
    *
    * @param result - The new result, which may be partial.
    * @returns The engine, for chaining.
+   * @throws Error if a run is in progress: the result cannot be replaced while rules are running.
    */
   setInitialResult: (result: Partial<R>) => RuleEngine<C, R>;
   /**
    * Replaces the list of rules.
    *
-   * @param rules - The new ordered list of rules.
+   * @param rules - The new ordered list of rules, copied by the engine: changing the array
+   * afterwards has no effect on it (the rule objects are not copied).
    * @returns The engine, for chaining.
+   * @throws TypeError if `rules` is not an array (`null` included).
+   * @throws Error if a run is in progress: the rules cannot be replaced while they are running.
    */
   setRules: (rules: Array<Rule<C, R>>) => RuleEngine<C, R>;
   /**
@@ -128,11 +134,17 @@ type RuleEngine<C extends Context = Context, R extends Result = Result> = {
    * the result until the first merge, `getResult()` returns the engine's own object, and rules
    * receive the live result.
    *
+   * An engine is not re-entrant: it runs one `run()` at a time. Calling `run()` while another run
+   * is in progress on the same engine rejects at once, without evaluating any rule; wait for the
+   * first run to settle, or use one engine per run. The engine is usable again as soon as the run
+   * settles, even when it failed.
+   *
    * @param options - Run options.
    * @returns The final result.
    * @throws TypeError if `maxIterations` is not a number, or is `NaN`.
    * @throws RangeError if `maxIterations` is negative or fractional.
    * @throws Error if more than `maxIterations` rules would be executed.
+   * @throws Error if a run is already in progress on this engine.
    */
   run: (options?: RunOptions) => Promise<Partial<R>>;
 };
