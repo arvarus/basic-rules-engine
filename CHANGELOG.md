@@ -1,5 +1,14 @@
 # Changelog
 
+## [4.0.1](https://github.com/arvarus/barn-benveg/compare/v4.0.0...v4.0.1) (2026-11-29)
+
+
+### Bug Fixes
+
+* **deps:** update vulnerable dev dependencies ([#52](https://github.com/arvarus/barn-benveg/issues/52)) ([779d7c8](https://github.com/arvarus/barn-benveg/commit/779d7c8dd1a2605e6a730aa29503f6360a977f8e))
+* **engine:** reject concurrent runs and copy the rules ([#51](https://github.com/arvarus/barn-benveg/issues/51)) ([891346d](https://github.com/arvarus/barn-benveg/commit/891346dbb1b8631b4b9e1f3eb55b67bcc3ba5863))
+* **engine:** validate maxIterations and skip own __proto__ keys when merging ([#50](https://github.com/arvarus/barn-benveg/issues/50)) ([66db369](https://github.com/arvarus/barn-benveg/commit/66db369075030e32b1463238f28c89966d43cc08))
+
 ## [4.0.0](https://github.com/arvarus/barn-benveg/compare/v3.0.1...v4.0.0) (2026-11-28)
 
 
