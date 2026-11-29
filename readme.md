@@ -44,6 +44,8 @@ await ruleEngine.run();
 console.log(ruleEngine.getResult());
 ```
 
+An engine runs one `run()` at a time: calling `run()`, `setRules()` or `setInitialResult()` while a run is in progress throws (or rejects) an `Error` instead of silently corrupting the run. The `rules` array is copied, and must be an array (`TypeError` otherwise). See [Running again](https://barn-benveg.arvarus.com/guide/how-it-works#running-again).
+
 ## Example
 
 ```javascript

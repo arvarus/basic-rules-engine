@@ -55,6 +55,20 @@ function resolveMaxIterations(value: unknown): number {
 }
 
 /**
+ * Returns a copy of `rules` (the rule objects themselves are not copied), so that later changes to
+ * the caller's array do not reach the engine.
+ *
+ * @throws TypeError if `rules` is not an array.
+ */
+function copyRules<C extends Context, R extends Result>(rules: unknown): Array<Rule<C, R>> {
+  if (!Array.isArray(rules)) {
+    const received = rules === null ? 'null' : typeof rules;
+    throw new TypeError(`Invalid rules: expected an array, received ${received}`);
+  }
+  return [...(rules as Array<Rule<C, R>>)];
+}
+
+/**
  * Copies an action's update without its own `__proto__` key: spreading such a key (created by
  * `JSON.parse`, for instance) would define an own `__proto__` property on the result, which a
  * later `Object.assign` or spread would turn into a prototype change.
@@ -81,14 +95,17 @@ const Engine: RuleEngineConstructor = class<
   private readonly context: Readonly<C>;
   private rules: Array<Rule<C, R>>;
   private result: Partial<R>;
+  private running = false;
 
   constructor(context: C, rules: Array<Rule<C, R>> = [], initialResult: Partial<R> = {}) {
+    // Copy the rules first, so that an invalid argument does not freeze the caller's context
+    this.rules = copyRules(rules);
     this.context = deepFreeze(context || {});
-    this.rules = rules;
     this.result = initialResult;
   }
 
   setInitialResult(result: Partial<R>): RuleEngine<C, R> {
+    this.assertNotRunning('setInitialResult()');
     this.result = result;
     return this;
   }
@@ -98,8 +115,15 @@ const Engine: RuleEngineConstructor = class<
   }
 
   setRules(rules: Array<Rule<C, R>>): RuleEngine<C, R> {
-    this.rules = rules;
+    this.assertNotRunning('setRules()');
+    this.rules = copyRules(rules);
     return this;
+  }
+
+  private assertNotRunning(method: string): void {
+    if (this.running) {
+      throw new Error(`Cannot call ${method} while a run is in progress on this engine`);
+    }
   }
 
   private async findNextRule(): Promise<Rule<C, R> | undefined> {
@@ -112,18 +136,24 @@ const Engine: RuleEngineConstructor = class<
   }
 
   async run(options: RunOptions = {}): Promise<Partial<R>> {
+    this.assertNotRunning('run()');
     const maxIterations = resolveMaxIterations(options.maxIterations);
 
-    for (let iteration = 0; ; iteration++) {
-      const rule = await this.findNextRule();
-      if (!rule) {
-        return this.result;
+    this.running = true;
+    try {
+      for (let iteration = 0; ; iteration++) {
+        const rule = await this.findNextRule();
+        if (!rule) {
+          return this.result;
+        }
+        if (iteration >= maxIterations) {
+          throw new Error('Rule engine exceeded maximum number of iterations');
+        }
+        const update = sanitizeUpdate(await rule.action(this.context, this.result));
+        this.result = { ...this.result, ...update };
       }
-      if (iteration >= maxIterations) {
-        throw new Error('Rule engine exceeded maximum number of iterations');
-      }
-      const update = sanitizeUpdate(await rule.action(this.context, this.result));
-      this.result = { ...this.result, ...update };
+    } finally {
+      this.running = false;
     }
   }
 };

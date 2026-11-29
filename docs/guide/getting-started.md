@@ -64,13 +64,15 @@ The `result` passed to rules is a `Partial` of your result type, because a prope
 
 | Method                                        | Description                                                                          |
 | --------------------------------------------- | ------------------------------------------------------------------------------------ |
-| `new Engine(context, rules?, initialResult?)` | Creates an engine. `rules` defaults to `[]` and `initialResult` to `{}`              |
-| `run(options?)`                               | Runs the rules until none applies, and resolves with the final result                |
+| `new Engine(context, rules?, initialResult?)` | Creates an engine. `rules` (copied) defaults to `[]` and `initialResult` to `{}`     |
+| `run(options?)`                               | Runs the rules until none applies, and resolves with the final result. One run at a time |
 | `getResult()`                                 | Returns the current result                                                           |
-| `setRules(rules)`                             | Replaces the rules. Returns the engine, so calls can be chained                      |
-| `setInitialResult(result)`                    | Replaces the current result (a partial result is accepted). Returns the engine       |
+| `setRules(rules)`                             | Replaces the rules (copied). Returns the engine, so calls can be chained. Not during a run |
+| `setInitialResult(result)`                    | Replaces the current result (a partial result is accepted). Returns the engine. Not during a run |
 
 `run` accepts `{ maxIterations }`, which defaults to `1000`. See [Limiting iterations](./how-it-works#limiting-iterations).
+
+An engine is not re-entrant: see [Running again](./how-it-works#running-again) for what happens when `run`, `setRules` or `setInitialResult` is called while a run is in progress.
 
 ## Golden rules
 

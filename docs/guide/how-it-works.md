@@ -25,7 +25,7 @@ Two consequences are worth keeping in mind:
 - **Order is priority.** When several rules apply, the first one in the list wins. After it runs, evaluation restarts from the top, so an earlier rule can apply again as soon as the result changes.
 - **Rules re-run.** A rule that stays true after its action runs again and again. Guard each rule on what is already in the result (for example `result.total === undefined`), so that it stops matching once it has done its job.
 
-Rules are evaluated one at a time, never in parallel.
+Rules are evaluated one at a time, never in parallel, and an engine runs one `run()` at a time (see [Running again](#running-again)).
 
 ## The context is immutable
 
@@ -130,7 +130,7 @@ A `NaN` or a string used to disable the check silently, which let an always-true
 
 `run()` works on the engine's current result, so you can call it again after changing something:
 
-- `setRules(rules)` replaces the rules;
+- `setRules(rules)` replaces the rules. The array is **copied** (the rule objects are not), so changing your array afterwards has no effect on the engine. The same applies to the `rules` given to the constructor;
 - `setInitialResult(result)` replaces the current result (it does not merge with the existing one);
 - both return the engine, so calls can be chained.
 
@@ -139,3 +139,24 @@ const result = await engine.setRules(otherRules).setInitialResult({}).run();
 ```
 
 Without `setInitialResult`, a second `run()` starts from the result of the first one: rules that no longer apply will not run again, and new rules only see what is already there.
+
+### One run at a time
+
+An engine keeps its state (the rules, the current result and the rules' swap buffers) while it runs, so it is **not re-entrant**: it can only run once at a time. Two overlapping runs on the same engine would interleave their iterations and corrupt each other, so the engine refuses them instead:
+
+- calling `run()` while a run is in progress rejects at once with `Error('Cannot call run() while a run is in progress on this engine')`, without evaluating any rule. The run already in progress is not affected;
+- calling `setRules()` or `setInitialResult()` while a run is in progress throws synchronously (`Error('Cannot call setRules() while a run is in progress on this engine')`, and the same message with `setInitialResult()`). Replacing the rules or the result under a running engine is a programming error: the update would be lost or would change the rules halfway, so it is refused rather than silently ignored;
+- the engine is usable again as soon as the run settles, whether it resolved or rejected (a rule error or the iteration limit does not lock it). Await the run before changing the engine, or use one engine per concurrent job;
+- constructing an engine, and calling `getResult()`, are always allowed.
+
+```ts
+const running = engine.run();
+engine.run(); // rejects: a run is already in progress
+engine.setInitialResult({}); // throws: a run is in progress
+await running; // the first run is not affected
+engine.setInitialResult({}); // fine
+```
+
+### Invalid rules
+
+`rules` must be an array. `new Engine(context, null)` and `setRules(null)` (or any other value that is not an array) throw a `TypeError`, `Invalid rules: expected an array, received null`, at the call site instead of failing later in `run()`. `undefined` in the constructor keeps the default empty list.

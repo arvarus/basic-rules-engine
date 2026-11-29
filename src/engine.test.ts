@@ -380,4 +380,237 @@ describe('Engine', () => {
       expect(Object.hasOwn(result, 'prototype')).toBe(true);
     });
   });
+
+  describe('rules copy', () => {
+    it('should not be affected by a change of the array given to the constructor', async () => {
+      const given = [...rules];
+      const engine = new Engine(initialContext, given, initialResult);
+      given.length = 0;
+      await expect(engine.run()).resolves.toEqual({ count: 3, flag: true });
+      expect((engine as EngineWithPrivates).rules).not.toBe(given);
+      expect((engine as EngineWithPrivates).rules[0]).toBe(rules[0]);
+    });
+
+    it('should not be affected by a change of the array given to setRules', async () => {
+      const given = [...rules];
+      const engine = new Engine(initialContext).setRules(given);
+      given.length = 0;
+      await expect(engine.run()).resolves.toEqual({ count: 3, flag: true });
+      expect((engine as EngineWithPrivates).rules).not.toBe(given);
+    });
+
+    it('should keep the default empty list when rules is undefined', async () => {
+      const engine = new Engine(initialContext, undefined, { count: 1 });
+      await expect(engine.run()).resolves.toEqual({ count: 1 });
+    });
+
+    it.each([
+      ['null', null, 'null'],
+      ['an object', {}, 'object'],
+      ['a string', 'rules', 'string'],
+      ['a function', (): [] => [], 'function'],
+    ])('should throw a TypeError when rules is %s', (_label, value, received): void => {
+      const rulesArg = value as unknown as Array<Rule<TestContext, TestResult>>;
+      const message = `Invalid rules: expected an array, received ${received}`;
+      expect(() => new Engine(initialContext, rulesArg)).toThrow(new TypeError(message));
+      expect(() => new Engine(initialContext, rulesArg)).toThrow(TypeError);
+
+      const engine = new Engine(initialContext, rules);
+      expect(() => engine.setRules(rulesArg)).toThrow(new TypeError(message));
+      expect(() => engine.setRules(rulesArg)).toThrow(TypeError);
+      expect((engine as EngineWithPrivates).rules).toEqual(rules);
+    });
+
+    it('should not freeze the context when the rules are invalid', () => {
+      const context = { startValue: 0, endValue: 3 };
+      expect(() => new Engine(context, null as unknown as Array<Rule>)).toThrow(TypeError);
+      expect(Object.isFrozen(context)).toBe(false);
+    });
+  });
+
+  describe('concurrency', () => {
+    interface Gate {
+      promise: Promise<void>;
+      open: () => void;
+    }
+    const createGate = (): Gate => {
+      let open: () => void = () => undefined;
+      const promise = new Promise<void>((resolve) => {
+        open = resolve;
+      });
+      return { promise, open };
+    };
+
+    /** A rule that needs 3 iterations, whose action first waits for `gate` when it is given. */
+    const countingRules = (
+      counter: { evaluations: number; executions: number },
+      gate?: Gate,
+    ): Array<Rule<TestContext, TestResult>> => [
+      {
+        name: 'Count to 3',
+        evaluate: (_context, result): Promise<boolean> => {
+          counter.evaluations++;
+          return Promise.resolve((result.count ?? 0) < 3);
+        },
+        action: async (_context, result): Promise<Partial<TestResult>> => {
+          counter.executions++;
+          await gate?.promise;
+          return { count: (result.count ?? 0) + 1 };
+        },
+      },
+    ];
+
+    it('should reject a second run while one is in progress, without extra actions', async () => {
+      const counter = { evaluations: 0, executions: 0 };
+      const engine = new Engine(initialContext, countingRules(counter));
+
+      const results = await Promise.allSettled([engine.run(), engine.run()]);
+
+      expect(results[0]).toEqual({ status: 'fulfilled', value: { count: 3 } });
+      expect(results[1].status).toBe('rejected');
+      expect((results[1] as PromiseRejectedResult).reason).toEqual(
+        new Error('Cannot call run() while a run is in progress on this engine'),
+      );
+      expect(counter.executions).toBe(3);
+      expect(engine.getResult()).toEqual({ count: 3 });
+    });
+
+    it('should reject the second run immediately, without evaluating any rule', async () => {
+      const counter = { evaluations: 0, executions: 0 };
+      const gate = createGate();
+      const engine = new Engine(initialContext, countingRules(counter, gate));
+
+      const first = engine.run();
+      await Promise.resolve();
+      const evaluationsBefore = counter.evaluations;
+
+      await expect(engine.run()).rejects.toThrow('a run is in progress');
+      await expect(engine.run({ maxIterations: 0 })).rejects.toThrow('a run is in progress');
+      expect(counter.evaluations).toBe(evaluationsBefore);
+
+      gate.open();
+      await expect(first).resolves.toEqual({ count: 3 });
+      expect(counter.executions).toBe(3);
+    });
+
+    it('should be usable again once a run has finished', async () => {
+      const counter = { evaluations: 0, executions: 0 };
+      const engine = new Engine(initialContext, countingRules(counter));
+
+      await expect(engine.run()).resolves.toEqual({ count: 3 });
+      await expect(engine.run()).resolves.toEqual({ count: 3 });
+      await expect(engine.setInitialResult({}).run()).resolves.toEqual({ count: 3 });
+      expect(counter.executions).toBe(6);
+    });
+
+    it('should be usable again after a run that failed on a rule error', async () => {
+      let fail = true;
+      const failing: Array<Rule<TestContext, TestResult>> = [
+        {
+          evaluate: (_context, result): Promise<boolean> =>
+            Promise.resolve(result.count === undefined),
+          action: (): Promise<Partial<TestResult>> =>
+            fail ? Promise.reject(new Error('boom')) : Promise.resolve({ count: 1 }),
+        },
+      ];
+      const engine = new Engine(initialContext, failing);
+
+      await expect(engine.run()).rejects.toThrow('boom');
+      fail = false;
+      expect(() => engine.setInitialResult({})).not.toThrow();
+      expect(() => engine.setRules(failing)).not.toThrow();
+      await expect(engine.run()).resolves.toEqual({ count: 1 });
+    });
+
+    it('should be usable again after a run that exceeded the iteration limit', async () => {
+      const counter = { evaluations: 0, executions: 0 };
+      const engine = new Engine(initialContext, countingRules(counter));
+
+      await expect(engine.run({ maxIterations: 1 })).rejects.toThrow(
+        'Rule engine exceeded maximum number of iterations',
+      );
+      await expect(engine.run()).resolves.toEqual({ count: 3 });
+    });
+
+    it('should not be locked by an invalid maxIterations', async () => {
+      const engine = new Engine(initialContext, rules);
+      await expect(engine.run({ maxIterations: NaN })).rejects.toThrow(TypeError);
+      await expect(engine.run()).resolves.toEqual({ count: 3, flag: true });
+    });
+
+    it('should throw from setInitialResult during a run and keep that run result', async () => {
+      const counter = { evaluations: 0, executions: 0 };
+      const gate = createGate();
+      const engine = new Engine(initialContext, countingRules(counter, gate));
+
+      const first = engine.run();
+      await Promise.resolve();
+
+      expect(() => engine.setInitialResult({ flag: true })).toThrow(
+        new Error('Cannot call setInitialResult() while a run is in progress on this engine'),
+      );
+      gate.open();
+
+      await expect(first).resolves.toEqual({ count: 3 });
+      expect(engine.getResult()).toEqual({ count: 3 });
+      expect(engine.getResult().flag).toBeUndefined();
+    });
+
+    it('should throw from setRules during a run and keep the rules of that run', async () => {
+      const counter = { evaluations: 0, executions: 0 };
+      const gate = createGate();
+      const engine = new Engine(initialContext, countingRules(counter, gate));
+
+      const first = engine.run();
+      await Promise.resolve();
+
+      expect(() => engine.setRules([])).toThrow(
+        new Error('Cannot call setRules() while a run is in progress on this engine'),
+      );
+      expect((engine as EngineWithPrivates).rules).toHaveLength(1);
+      gate.open();
+
+      await expect(first).resolves.toEqual({ count: 3 });
+      expect(counter.executions).toBe(3);
+    });
+
+    it('should not lose an update made through setInitialResult while an action is pending', async () => {
+      // Audit scenario: the update used to be lost. Now the call is refused and nothing is lost.
+      const counter = { evaluations: 0, executions: 0 };
+      const gate = createGate();
+      const engine = new Engine(initialContext, countingRules(counter, gate));
+
+      const run = engine.run();
+      await Promise.resolve();
+      let refused: unknown;
+      try {
+        engine.setInitialResult({ flag: true });
+      } catch (error) {
+        refused = error;
+      }
+      gate.open();
+      const result = await run;
+
+      expect(refused).toBeInstanceOf(Error);
+      expect(result).toEqual({ count: 3 });
+      // The caller can apply its update once the run is over
+      engine.setInitialResult({ ...result, flag: true });
+      expect(engine.getResult()).toEqual({ count: 3, flag: true });
+    });
+
+    it('should not block another engine while a run is pending', async () => {
+      const counter = { evaluations: 0, executions: 0 };
+      const gate = createGate();
+      const busy = new Engine(initialContext, countingRules(counter, gate));
+      const idle = new Engine(initialContext, countingRules(counter));
+
+      const busyRun = busy.run();
+      await Promise.resolve();
+      expect(() => idle.setRules([]).setInitialResult({ count: 3 })).not.toThrow();
+      await expect(idle.run()).resolves.toEqual({ count: 3 });
+
+      gate.open();
+      await expect(busyRun).resolves.toEqual({ count: 3 });
+    });
+  });
 });
