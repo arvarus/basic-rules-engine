@@ -47,7 +47,8 @@ That is a shallow merge:
 
 - properties of the update replace the ones with the same name in the result, and the others are kept;
 - a nested object is replaced as a whole, not merged. To change `result.order.total`, return a complete `order`;
-- the initial result object you passed is never mutated.
+- the initial result object you passed is never mutated by the engine (see [Result aliasing](#result-aliasing));
+- an own `__proto__` key in an update is skipped, so an action that returns untrusted data, such as `JSON.parse('{"__proto__": {"admin": true}}')`, cannot define a `__proto__` property on the result. Other keys, including `constructor` and `prototype`, are merged as usual.
 
 This is why `action` must return updates instead of modifying `result`: the engine owns the result, and rules just describe what changes.
 
@@ -65,6 +66,17 @@ action: async (context, result) => {
 The result is not frozen, so nothing prevents a rule from mutating it, but doing so breaks the rule-by-rule reasoning the engine relies on.
 
 Because the result is built as rules run, a rule only sees a `Partial` of it: a property exists once a rule has set it, or when you provide it in the initial result. You can read it back at any time with `getResult()`.
+
+### Result aliasing
+
+The engine does not copy the result it is given, so the object is shared with your code:
+
+- `new Engine(context, rules, initialResult)` and `setInitialResult(result)` keep **your object** as the current result. Until the first action is merged, the result *is* that object: a change you make to it is seen by the engine, and a change made through `getResult()` or by a rule is seen in your object;
+- after the first merge, the engine works on a new object, and your initial object is no longer touched;
+- `getResult()` and `run()` return the engine's **internal** result, not a copy. It is replaced after each merge, so a reference you keep goes stale as soon as `run()` is called again;
+- rules receive that same **live** object as `result`: it is neither copied nor frozen.
+
+Treat the result as read-only outside of the engine, and clone it (for example with `structuredClone`) if you need a snapshot or an object you can change freely.
 
 ## Evaluating a rule
 
@@ -104,6 +116,15 @@ const result = await engine.run({ maxIterations: 10 });
 ```
 
 When a rule applies after `maxIterations` actions have already run, `run()` rejects with `Error('Rule engine exceeded maximum number of iterations')`. A rule set that finishes within the limit is not affected, whatever the limit. Lower the limit when you know the expected number of steps: it turns a silent infinite loop into an immediate error.
+
+`maxIterations` must be a **non-negative integer**, or `Infinity`:
+
+- `undefined` (or omitted) uses the default, `1000`;
+- `0` is accepted: `run()` returns the result when no rule applies, and rejects as soon as one does;
+- `Infinity` turns the guard off on purpose. A rule set that never stops then never makes `run()` return, and since rules are evaluated asynchronously, it keeps the process busy: only use it when termination is guaranteed by other means;
+- any other value is rejected before any rule is evaluated: `run()` rejects with a `TypeError` when the value is not a number or is `NaN` (for example `'10'` or `Number('abc')`), and with a `RangeError` when it is negative or fractional (for example `-1`, `2.5` or `-Infinity`). The message names the option and the value received.
+
+A `NaN` or a string used to disable the check silently, which let an always-true rule run forever.
 
 ## Running again
 

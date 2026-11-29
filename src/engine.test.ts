@@ -202,4 +202,182 @@ describe('Engine', () => {
     // Context should remain unchanged
     expect(result.count).toBe(42);
   });
+
+  describe('maxIterations validation', () => {
+    const neverApplies = (): Array<Rule<TestContext, TestResult>> => [
+      {
+        evaluate: jest.fn(() => Promise.resolve(false)),
+        action: () => Promise.resolve({}),
+      },
+    ];
+
+    const endlessRules = (counter: {
+      executions: number;
+    }): Array<Rule<TestContext, TestResult>> => [
+      {
+        evaluate: () => Promise.resolve(true),
+        action: (): Promise<Partial<TestResult>> => {
+          counter.executions++;
+          return Promise.resolve({});
+        },
+      },
+    ];
+
+    it.each([
+      ['NaN', NaN],
+      ['a numeric string', '10'],
+      ['an empty string', ''],
+      ['null', null],
+      ['an object', {}],
+      ['a boolean', true],
+    ])(
+      'should reject %s with a TypeError before evaluating any rule',
+      async (_label, value): Promise<void> => {
+        const noRules = neverApplies();
+        const engine = new Engine(initialContext, noRules, initialResult);
+        const promise = engine.run({ maxIterations: value as unknown as number });
+        await expect(promise).rejects.toThrow(TypeError);
+        await expect(promise).rejects.toThrow(/^Invalid maxIterations: expected a non-negative/);
+        expect(noRules[0].evaluate).not.toHaveBeenCalled();
+      },
+    );
+
+    it.each([
+      ['-1', -1],
+      ['-Infinity', -Infinity],
+      ['0.5', 0.5],
+      ['2.5', 2.5],
+    ])(
+      'should reject %s with a RangeError before evaluating any rule',
+      async (_label, value): Promise<void> => {
+        const noRules = neverApplies();
+        const engine = new Engine(initialContext, noRules, initialResult);
+        const promise = engine.run({ maxIterations: value });
+        await expect(promise).rejects.toThrow(RangeError);
+        await expect(promise).rejects.toThrow(`received ${String(value)}`);
+        expect(noRules[0].evaluate).not.toHaveBeenCalled();
+      },
+    );
+
+    it('should name the option and the received value in the message', async () => {
+      const engine = new Engine(initialContext, rules, initialResult);
+      await expect(engine.run({ maxIterations: '10' as unknown as number })).rejects.toThrow(
+        'Invalid maxIterations: expected a non-negative integer or Infinity, received "10"',
+      );
+      await expect(engine.run({ maxIterations: NaN })).rejects.toThrow(
+        'Invalid maxIterations: expected a non-negative integer or Infinity, received NaN',
+      );
+      await expect(engine.run({ maxIterations: {} as unknown as number })).rejects.toThrow(
+        'Invalid maxIterations: expected a non-negative integer or Infinity, received object',
+      );
+      await expect(engine.run({ maxIterations: -1 })).rejects.toThrow(
+        'Invalid maxIterations: expected a non-negative integer or Infinity, received -1',
+      );
+    });
+
+    it('should not modify the result when the option is rejected', async () => {
+      const engine = new Engine(initialContext, rules, initialResult);
+      await expect(engine.run({ maxIterations: NaN })).rejects.toThrow(TypeError);
+      expect(engine.getResult()).toEqual({});
+    });
+
+    it('should use the default limit when maxIterations is undefined', async () => {
+      const engine = new Engine(initialContext, rules, initialResult);
+      await expect(engine.run({ maxIterations: undefined })).resolves.toEqual({
+        count: 3,
+        flag: true,
+      });
+
+      const counter = { executions: 0 };
+      await expect(
+        new Engine(initialContext, endlessRules(counter)).run({ maxIterations: undefined }),
+      ).rejects.toThrow('Rule engine exceeded maximum number of iterations');
+      expect(counter.executions).toBe(1000);
+    });
+
+    it('should accept a valid integer and run at most that many actions', async () => {
+      const counter = { executions: 0 };
+      await expect(
+        new Engine(initialContext, endlessRules(counter)).run({ maxIterations: 5 }),
+      ).rejects.toThrow('Rule engine exceeded maximum number of iterations');
+      expect(counter.executions).toBe(5);
+    });
+
+    it('should accept the exact number of iterations needed', async () => {
+      const engine = new Engine(initialContext, rules, initialResult);
+      await expect(engine.run({ maxIterations: 5 })).resolves.toEqual({ count: 3, flag: true });
+    });
+
+    it('should accept 0: it throws as soon as a rule applies', async () => {
+      const engine = new Engine(initialContext, rules, initialResult);
+      await expect(engine.run({ maxIterations: 0 })).rejects.toThrow(
+        'Rule engine exceeded maximum number of iterations',
+      );
+      expect(engine.getResult()).toEqual({});
+    });
+
+    it('should accept 0 when no rule applies', async () => {
+      const engine = new Engine(initialContext, neverApplies(), { count: 1 });
+      await expect(engine.run({ maxIterations: 0 })).resolves.toEqual({ count: 1 });
+    });
+
+    it('should accept Infinity as an explicit opt-out of the guard', async () => {
+      // 1500 actions: more than the default limit, which Infinity lifts. The rule stops by itself.
+      const counting: Array<Rule<TestContext, TestResult>> = [
+        {
+          evaluate: (_context, result) => Promise.resolve((result.count ?? 0) < 1500),
+          action: (_context, result) => Promise.resolve({ count: (result.count ?? 0) + 1 }),
+        },
+      ];
+      await expect(
+        new Engine(initialContext, counting).run({ maxIterations: Infinity }),
+      ).resolves.toEqual({ count: 1500 });
+      await expect(new Engine(initialContext, counting).run()).rejects.toThrow(
+        'Rule engine exceeded maximum number of iterations',
+      );
+    });
+  });
+
+  describe('merging an action result', () => {
+    const onceRules = (update: Partial<TestResult>): Array<Rule<TestContext, TestResult>> => {
+      let fired = false;
+      return [
+        {
+          evaluate: () => Promise.resolve(!fired),
+          action: (): Promise<Partial<TestResult>> => {
+            fired = true;
+            return Promise.resolve(update);
+          },
+        },
+      ];
+    };
+
+    it('should skip an own __proto__ key and keep the other keys', async () => {
+      const update = JSON.parse('{"__proto__":{"x":1},"count":2}') as Partial<TestResult>;
+      const engine = new Engine(initialContext, onceRules(update), { flag: true });
+      const result = await engine.run();
+
+      expect(Object.hasOwn(result, '__proto__')).toBe(false);
+      expect(Object.getPrototypeOf(result)).toBe(Object.prototype);
+      expect(result).toEqual({ flag: true, count: 2 });
+
+      const copy = Object.assign({}, result) as Record<string, unknown>;
+      expect(Object.getPrototypeOf(copy)).toBe(Object.prototype);
+      expect(copy.x).toBeUndefined();
+      expect(({} as Record<string, unknown>).x).toBeUndefined();
+    });
+
+    it('should not modify the object returned by the action', async () => {
+      const update = JSON.parse('{"__proto__":{"x":1},"count":2}') as Partial<TestResult>;
+      await new Engine(initialContext, onceRules(update)).run();
+      expect(Object.hasOwn(update, '__proto__')).toBe(true);
+    });
+
+    it('should still merge constructor and prototype keys', async () => {
+      const update = JSON.parse('{"constructor":1,"prototype":2}') as Partial<TestResult>;
+      const result = await new Engine(initialContext, onceRules(update)).run();
+      expect(Object.hasOwn(result, 'constructor')).toBe(true);
+      expect(Object.hasOwn(result, 'prototype')).toBe(true);
+    });
+  });
 });

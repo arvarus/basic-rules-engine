@@ -45,6 +45,11 @@ interface RunOptions {
   /**
    * Maximum number of rule executions before `run` throws, which prevents infinite loops.
    *
+   * It must be a non-negative integer, or `Infinity` to disable the guard on purpose (a rule set
+   * that never stops then never makes `run` return). `0` throws as soon as a rule applies. Any other
+   * value is rejected before any rule is evaluated: a `TypeError` for a value that is not a number
+   * (or is `NaN`), a `RangeError` for a negative or fractional number.
+   *
    * @defaultValue 1000
    */
   maxIterations?: number;
@@ -118,8 +123,15 @@ type RuleEngine<C extends Context = Context, R extends Result = Result> = {
    * Runs the rules until none applies: the first rule whose `evaluate` resolves to `true` has its
    * `action` executed and merged into the result, then the evaluation restarts from the first rule.
    *
+   * The merge is shallow, and an own `__proto__` key returned by an `action` is skipped. The result
+   * is not copied when the engine is given it: `initialResult` (or `setInitialResult`'s argument) is
+   * the result until the first merge, `getResult()` returns the engine's own object, and rules
+   * receive the live result.
+   *
    * @param options - Run options.
    * @returns The final result.
+   * @throws TypeError if `maxIterations` is not a number, or is `NaN`.
+   * @throws RangeError if `maxIterations` is negative or fractional.
    * @throws Error if more than `maxIterations` rules would be executed.
    */
   run: (options?: RunOptions) => Promise<Partial<R>>;

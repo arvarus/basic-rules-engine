@@ -122,7 +122,9 @@ More runnable examples live in the [examples/](https://github.com/arvarus/barn-b
 
 | Option | Type | Default | Description |
 |---|---|---|---|
-| `maxIterations` | `number` | `1000` | Maximum rule evaluations; throws if exceeded (prevents infinite loops) |
+| `maxIterations` | `number` | `1000` | Maximum rule executions; throws if exceeded (prevents infinite loops). Must be a non-negative integer, or `Infinity` to disable the guard on purpose. Anything else is rejected before any rule runs: `TypeError` if not a number (or `NaN`), `RangeError` if negative or fractional |
+
+The merge of each `action` result is shallow, and an own `__proto__` key in the returned object is skipped. The result is not copied: `initialResult` is the result until the first merge, and `getResult()` / `run()` return the engine's internal object, so treat it as read-only and clone it if you need a snapshot (see [How it works](https://barn-benveg.arvarus.com/guide/how-it-works)).
 
 ## Golden rules
 
