@@ -1,5 +1,12 @@
 # Changelog
 
+## [4.0.2](https://github.com/arvarus/barn-benveg/compare/v4.0.1...v4.0.2) (2026-11-30)
+
+
+### Bug Fixes
+
+* **deep-freeze:** do not freeze shared prototypes and built-ins, and bound the recursion ([#54](https://github.com/arvarus/barn-benveg/issues/54)) ([ace507a](https://github.com/arvarus/barn-benveg/commit/ace507af266af32d5348c5557db78d05708a3918))
+
 ## [4.0.1](https://github.com/arvarus/barn-benveg/compare/v4.0.0...v4.0.1) (2026-11-29)
 
 
