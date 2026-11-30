@@ -2,13 +2,11 @@
   "compilerOptions": {
     "composite": false,
     "declaration": true,
-    "esModuleInterop": true,
     "forceConsistentCasingInFileNames": true,
     "incremental": true,
     "module": "NodeNext",
     "moduleResolution": "NodeNext",
     "outDir": "./bin",
-    "resolveJsonModule": true,
     "rootDir": "./src",
     "skipLibCheck": true,
     "sourceMap": true,

@@ -1,7 +1,9 @@
 {
   "extends": "./tsconfig.json",
   "compilerOptions": {
-    "tsBuildInfoFile": "./bin/.tsbuildinfo"
+    "inlineSources": true,
+    "tsBuildInfoFile": "./bin/.tsbuildinfo",
+    "types": []
   },
   "exclude": ["src/**/*.test.ts", "src/**/*.spec.ts"]
 }
