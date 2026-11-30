@@ -6,6 +6,11 @@ name: Release
 # RELEASE_PLEASE_TOKEN secret: a fine-grained token on this repository with read and write access
 # to Contents and Pull requests. Events from GITHUB_TOKEN don't trigger workflows, so with it the
 # required checks wouldn't run on the release pull request without a manual approval.
+#
+# The publish job runs in the `npm` GitHub environment (which can require a reviewer), installs with
+# --ignore-scripts and without a restored cache, because it holds `id-token: write`. The npm trusted
+# publisher of the package (npmjs.com > package settings) must be configured for the workflow
+# `release-please.yml` and the environment `npm`.
 on:
   push:
     branches: [master]
@@ -35,6 +40,7 @@ jobs:
     needs: release-please
     if: needs.release-please.outputs.release_created == 'true'
     runs-on: ubuntu-latest
+    environment: npm
     permissions:
       contents: read
       id-token: write # npm trusted publishing
@@ -45,10 +51,9 @@ jobs:
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
         with:
           node-version: 24
-          cache: npm
           registry-url: https://registry.npmjs.org
-      - run: npm ci
+      - run: npm ci --ignore-scripts
       - run: npm run lint
       - run: npm run compile
       - run: npm test
-      - run: npm publish --access public
+      - run: npm publish --access public --provenance
