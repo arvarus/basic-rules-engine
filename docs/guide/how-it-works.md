@@ -29,9 +29,19 @@ Rules are evaluated one at a time, never in parallel, and an engine runs one `ru
 
 ## The context is immutable
 
-The context is the input of the engine. When the engine is created, it **deep-freezes** it: the object itself, and every nested object and function, become read-only. Writing to it in strict mode throws a `TypeError`, and silently does nothing otherwise.
+The context is the input of the engine. When the engine is created, it **deep-freezes** it: the object itself, and every nested object, array and function reachable from it, become read-only. Writing to it in strict mode throws a `TypeError`, and silently does nothing otherwise.
 
 The freeze happens in place, on the object you pass: the same object is frozen for the rest of your program. Pass a copy if you need to keep modifying yours.
+
+The engine freezes the **data** you give it, and nothing that is shared with the rest of your program:
+
+- **What is frozen.** The context, and every object or array reachable through its own data properties (string and symbol keys), at any depth. Cyclic structures are fine, and very deep ones do not overflow the stack.
+- **Functions** are frozen themselves, but their properties are not followed: a function's `prototype` and its static members are left alone. Putting a class or a constructor in the context therefore never freezes its prototype, and the instances you create from it keep their methods extensible.
+- **Prototypes and built-ins are never frozen.** An object that is the `prototype` of its own `constructor` (such as `Foo.prototype`) is skipped, and so are the standard globals (`Object`, `Array`, `Map`, `Promise`, `Math`, `JSON`, `Reflect`, the typed array constructors and so on) and their prototypes. `new Engine({ ctor: Array })` does not freeze `Array.prototype`.
+- **Getters are never called.** Accessor properties are not read, so no code of yours runs while the engine freezes the context, and the value a getter returns is not frozen.
+- **Typed arrays are left as they are.** `Uint8Array`, `Buffer`, the other typed arrays and `DataView` cannot be frozen when they hold elements. They are skipped, without error, and stay writable.
+- **`Map` and `Set` can only be frozen shallowly.** The object itself is frozen, but its entries live in internal slots that `Object.freeze` cannot protect: `set()`, `add()` and `delete()` still work, and the keys and values are not frozen. Use a plain object or an array when immutability matters.
+- **Objects that are already frozen** are not visited again, so what they reference is not frozen either.
 
 If you pass nothing (`undefined` or `null`), the engine uses an empty object.
 
