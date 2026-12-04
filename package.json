@@ -37,10 +37,12 @@
     "docs:dev": "npm run docs:api && vitepress dev docs",
     "docs:preview": "vitepress preview docs",
     "format": "prettier --write \"**/*.{ts,json}\"",
+    "format:check": "prettier --check .",
     "lint": "eslint .",
     "lint:fix": "eslint . --fix",
     "prepack": "npm run compile:clean && npm run compile",
     "test": "jest --coverage",
+    "test:package": "node scripts/check-package.mjs",
     "typecheck": "tsc --noEmit"
   },
   "repository": {
