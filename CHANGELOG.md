@@ -1,5 +1,17 @@
 # Changelog
 
+## [4.1.0](https://github.com/arvarus/barn-benveg/compare/v4.0.2...v4.1.0) (2026-12-04)
+
+
+### Features
+
+* **types:** export an Engine type, accept synchronous rules and type this in rules ([#62](https://github.com/arvarus/barn-benveg/issues/62)) ([2f8101f](https://github.com/arvarus/barn-benveg/commit/2f8101f466152491b52ad141a53afbef303d5cfc))
+
+
+### Documentation
+
+* fix inaccuracies between readme, docs site, JSDoc and examples ([#61](https://github.com/arvarus/barn-benveg/issues/61)) ([8a10fe4](https://github.com/arvarus/barn-benveg/commit/8a10fe443da1db3d5153c8a66809b4445f2f332b))
+
 ## [4.0.2](https://github.com/arvarus/barn-benveg/compare/v4.0.1...v4.0.2) (2026-11-30)
 
 
