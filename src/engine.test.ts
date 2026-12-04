@@ -263,12 +263,14 @@ describe('Engine', () => {
   });
 
   describe('maxIterations validation', () => {
-    const neverApplies = (): Array<Rule<TestContext, TestResult>> => [
-      {
-        evaluate: jest.fn(() => Promise.resolve(false)),
-        action: () => Promise.resolve({}),
-      },
-    ];
+    // The mock is returned next to the rules: reading it back from the rule would be an unbound method
+    const neverApplies = (): {
+      rules: Array<Rule<TestContext, TestResult>>;
+      evaluate: jest.Mock<Promise<boolean>, []>;
+    } => {
+      const evaluate = jest.fn(() => Promise.resolve(false));
+      return { rules: [{ evaluate, action: () => Promise.resolve({}) }], evaluate };
+    };
 
     const endlessRules = (counter: {
       executions: number;
@@ -292,12 +294,12 @@ describe('Engine', () => {
     ])(
       'should reject %s with a TypeError before evaluating any rule',
       async (_label, value): Promise<void> => {
-        const noRules = neverApplies();
-        const engine = new Engine(initialContext, noRules, initialResult);
+        const never = neverApplies();
+        const engine = new Engine(initialContext, never.rules, initialResult);
         const promise = engine.run({ maxIterations: value as unknown as number });
         await expect(promise).rejects.toThrow(TypeError);
         await expect(promise).rejects.toThrow(/^Invalid maxIterations: expected a non-negative/);
-        expect(noRules[0].evaluate).not.toHaveBeenCalled();
+        expect(never.evaluate).not.toHaveBeenCalled();
       },
     );
 
@@ -309,12 +311,12 @@ describe('Engine', () => {
     ])(
       'should reject %s with a RangeError before evaluating any rule',
       async (_label, value): Promise<void> => {
-        const noRules = neverApplies();
-        const engine = new Engine(initialContext, noRules, initialResult);
+        const never = neverApplies();
+        const engine = new Engine(initialContext, never.rules, initialResult);
         const promise = engine.run({ maxIterations: value });
         await expect(promise).rejects.toThrow(RangeError);
         await expect(promise).rejects.toThrow(`received ${String(value)}`);
-        expect(noRules[0].evaluate).not.toHaveBeenCalled();
+        expect(never.evaluate).not.toHaveBeenCalled();
       },
     );
 
@@ -376,7 +378,7 @@ describe('Engine', () => {
     });
 
     it('should accept 0 when no rule applies', async () => {
-      const engine = new Engine(initialContext, neverApplies(), { count: 1 });
+      const engine = new Engine(initialContext, neverApplies().rules, { count: 1 });
       await expect(engine.run({ maxIterations: 0 })).resolves.toEqual({ count: 1 });
     });
 
@@ -787,11 +789,12 @@ describe('Engine guarantees', () => {
     );
 
     it('should reject with a value that is not an Error as it is', async () => {
-      const reason = { code: 'plain failure' };
+      // Not an Error on purpose; the assertion only satisfies prefer-promise-reject-errors
+      const reason = { code: 'plain failure' } as unknown as Error;
       const failing: Array<Rule<TestContext, TestResult>> = [
         {
           evaluate: (): Promise<boolean> => Promise.resolve(true),
-          action: (): Promise<Partial<TestResult>> => Promise.reject(reason as unknown as Error),
+          action: (): Promise<Partial<TestResult>> => Promise.reject(reason),
         },
       ];
       await expect(new Engine(context, failing).run()).rejects.toBe(reason);

@@ -66,7 +66,7 @@ describe('Engine as a type', () => {
   it('supports instanceof', () => {
     const engine: Engine<Ctx, Res> = new Engine<Ctx, Res>(ctx);
     const unknownValue: unknown = engine;
-    const notAnEngine: unknown = { run: async (): Promise<object> => ({}) };
+    const notAnEngine: unknown = { run: (): Promise<object> => Promise.resolve({}) };
 
     expect(unknownValue instanceof Engine).toBe(true);
     expect(notAnEngine instanceof Engine).toBe(false);
@@ -88,8 +88,8 @@ describe('Synchronous and asynchronous rules', () => {
   };
   const asyncRule: Rule<Ctx, Res> = {
     name: 'async',
-    evaluate: async (context, result) => (result.count ?? 0) < context.end,
-    action: async (_context, result) => ({ count: (result.count ?? 0) + 1 }),
+    evaluate: (context, result) => Promise.resolve((result.count ?? 0) < context.end),
+    action: (_context, result) => Promise.resolve({ count: (result.count ?? 0) + 1 }),
   };
   const promiseRule: Rule<Ctx, Res> = {
     evaluate: (_context, result) => Promise.resolve(result.count === 3 && !result.done),
@@ -99,9 +99,9 @@ describe('Synchronous and asynchronous rules', () => {
     let fired = false;
     return {
       evaluate: (_context, result) => !fired && result.done === true && result.count === 3,
-      action: async (): Promise<Partial<Res>> => {
+      action: (): Promise<Partial<Res>> => {
         fired = true;
-        return {};
+        return Promise.resolve({});
       },
     };
   };
@@ -190,6 +190,7 @@ describe('this in rules', () => {
         return result.count === undefined && context.start === 0;
       },
       action: async function () {
+        await Promise.resolve(); // an async function that really awaits something
         // @ts-expect-error `calls` is a number
         const text: string = this.swapBuffer?.calls;
         return { count: this.swapBuffer?.calls ?? 0, done: text === undefined };
@@ -209,6 +210,7 @@ describe('this in rules', () => {
         return result.count === undefined && this.swapBuffer?.calls === 0;
       },
       async action() {
+        await Promise.resolve(); // an async method that really awaits something
         return { count: this.swapBuffer?.calls ?? 0, done: true };
       },
     };
@@ -250,8 +252,8 @@ describe('this in rules', () => {
   it('keeps accepting arrow functions that do not use this', async () => {
     const rules: Array<Rule<Ctx, Res>> = [
       {
-        evaluate: async (_context, result) => result.count === undefined,
-        action: async () => ({ count: 1 }),
+        evaluate: (_context, result) => Promise.resolve(result.count === undefined),
+        action: () => Promise.resolve({ count: 1 }),
       },
     ];
 
@@ -262,6 +264,7 @@ describe('this in rules', () => {
     const rule: Rule<Ctx, Res, Buf> = {
       swapBuffer: { calls: 0 },
       // @ts-expect-error an arrow function has no `this` of its own: it is not the rule
+      // eslint-disable-next-line @typescript-eslint/no-unsafe-member-access -- `this` is unresolved here on purpose: this is the error under test
       evaluate: () => this.swapBuffer?.calls === 0,
       action: () => ({}),
     };

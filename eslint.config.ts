@@ -40,13 +40,13 @@ export default defineConfig(
       reportUnusedDisableDirectives: true,
     },
   },
-  // The examples are plain Node.js scripts outside of any tsconfig: no type information there, and
-  // they print to the console on purpose.
+  // The examples and the package smoke test are plain Node.js scripts outside of any tsconfig: no
+  // type information there, and they print to the console on purpose.
   {
-    files: ['examples/**/*.js'],
+    files: ['examples/**/*.js', 'scripts/**/*.mjs'],
     extends: [tseslint.configs.disableTypeChecked],
     languageOptions: {
-      globals: { console: 'readonly' },
+      globals: { console: 'readonly', process: 'readonly' },
     },
     rules: {
       '@typescript-eslint/explicit-function-return-type': 'off',
