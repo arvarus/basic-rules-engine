@@ -139,7 +139,8 @@ The merge of each `action` result is shallow, and an own `__proto__` key in the 
 npm run compile   # compile TypeScript (bin/, tests excluded)
 npm test          # run tests with coverage (100% enforced)
 npm run lint      # lint
-npm run format    # format with Prettier
+npm run format    # format with Prettier (npm run format:check only checks)
+npm run test:package  # pack, install and smoke-test the published package
 ```
 
 The package has no runtime dependencies. Tests enforce 100% code coverage (`coverageThreshold` in `jest.config.ts`).

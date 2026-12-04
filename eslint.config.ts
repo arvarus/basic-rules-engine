@@ -10,6 +10,7 @@ export default tseslint.config(
       'coverage',
       'docs',
       'examples',
+      'scripts',
       'node_modules',
       'eslint.**',
       'jest.**',
