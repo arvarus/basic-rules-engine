@@ -81,7 +81,7 @@ Because the result is built as rules run, a rule only sees a `Partial` of it: a 
 
 The engine does not copy the result it is given, so the object is shared with your code:
 
-- `new Engine(context, rules, initialResult)` and `setResult(result)` keep **your object** as the current result. Until the first action is merged, the result *is* that object: a change you make to it is seen by the engine, and a change made through `getResult()` or by a rule is seen in your object;
+- `new Engine(context, rules, initialResult)` and `setResult(result)` keep **your object** as the current result. Until the first action is merged, the result _is_ that object: a change you make to it is seen by the engine, and a change made through `getResult()` or by a rule is seen in your object;
 - after the first merge, the engine works on a new object, and your initial object is no longer touched;
 - `getResult()` and `run()` return the engine's **internal** result, not a copy. It is replaced after each merge, so a reference you keep goes stale as soon as `run()` is called again;
 - rules receive that same **live** object as `result`: it is neither copied nor frozen.
@@ -90,7 +90,9 @@ Treat the result as read-only outside of the engine, and clone it (for example w
 
 ## Evaluating a rule
 
-`evaluate` can be synchronous or asynchronous: return a boolean, or a promise of a boolean, so it can call a database or a service before answering. It must not change the context or the result: it can be called many times, and its job is only to answer "does this rule apply now?". `action` follows the same rule: it returns the update, or a promise of it. The engine awaits both, so synchronous and asynchronous rules can be mixed in the same list.
+`evaluate` can be synchronous or asynchronous: return a boolean, or a promise of a boolean, so it can call a database or a service before answering. It must not change the context or the result: it can be called many times, and its job is only to answer "does this rule apply now?". `action` follows the same rule: it returns the update, or a promise of it. The engine awaits both, so synchronous and asynchronous rules can be mixed in the same list. The TypeScript types accept both forms, and so does the runtime.
+
+Every iteration evaluates the rules again from the first one, so an expensive `evaluate` (a database call, for example) runs once in every iteration where no earlier rule applies, so possibly many times in a single `run()`. Keep it cheap: check a cheap guard on the result first, or keep the expensive value in the [swap buffer](#the-swap-buffer) so it is computed once.
 
 If `evaluate` or `action` throws (or rejects), `run()` rejects with the same error. The result keeps the updates merged before the failure.
 

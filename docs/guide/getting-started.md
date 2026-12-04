@@ -66,14 +66,14 @@ The `result` passed to rules is a `Partial` of your result type, because a prope
 
 ## Using the engine
 
-| Method                                        | Description                                                                          |
-| --------------------------------------------- | ------------------------------------------------------------------------------------ |
-| `new Engine(context, rules?, initialResult?)` | Creates an engine. `rules` (copied) defaults to `[]` and `initialResult` to `{}`     |
-| `run(options?)`                               | Runs the rules until none applies, and resolves with the final result. One run at a time |
-| `getResult()`                                 | Returns the current result                                                           |
-| `setRules(rules)`                             | Replaces the rules (copied). Returns the engine, so calls can be chained. Not during a run |
+| Method                                        | Description                                                                                      |
+| --------------------------------------------- | ------------------------------------------------------------------------------------------------ |
+| `new Engine(context, rules?, initialResult?)` | Creates an engine. `rules` (copied) defaults to `[]` and `initialResult` to `{}`                 |
+| `run(options?)`                               | Runs the rules until none applies, and resolves with the final result. One run at a time         |
+| `getResult()`                                 | Returns the current result                                                                       |
+| `setRules(rules)`                             | Replaces the rules (copied). Returns the engine, so calls can be chained. Not during a run       |
 | `setResult(result)`                           | Replaces the current result (a partial result is accepted). Returns the engine. Not during a run |
-| `setInitialResult(result)`                    | Deprecated alias of `setResult(result)`, with the same behavior                      |
+| `setInitialResult(result)`                    | Deprecated alias of `setResult(result)`, with the same behavior                                  |
 
 `run` accepts `{ maxIterations }`, which defaults to `1000`. See [Limiting iterations](./how-it-works#limiting-iterations).
 

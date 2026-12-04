@@ -14,6 +14,8 @@ The engine takes a **context** (immutable, deep-frozen input), a list of **rules
 npm install @arvarus/barn-benveg
 ```
 
+The package is ESM-only (there is no CommonJS build): use `import`, or a dynamic `import()` from CommonJS. It requires Node.js 20 or later.
+
 ## Migrating from @arvarus/basic-rules-engine
 
 This package is the new name of `@arvarus/basic-rules-engine` (4.0.0 is the first release under the new name). The API is unchanged. To migrate:
@@ -37,6 +39,8 @@ The old package is deprecated and will not receive further updates.
 ## Usage
 
 ```javascript
+import Engine from '@arvarus/barn-benveg';
+
 const ruleEngine = new Engine(context, rules, initialResult);
 
 await ruleEngine.run();
@@ -57,22 +61,18 @@ const initialResult = {};
 const rules = [
   {
     name: 'Init result',
-    evaluate: async (context, result) => result.count == undefined,
-    action: async (context) =>
-      Promise.resolve({ count: context.startValue, flag: false }),
+    evaluate: async (context, result) => result.count === undefined,
+    action: async (context) => ({ count: context.startValue, flag: false }),
   },
   {
-    name: 'Increment count when less than 3',
-    evaluate: async (context, result) =>
-      Promise.resolve(result.flag !== true && (result.count ?? 0) < context.endValue),
-    action: async (context, result) =>
-      Promise.resolve({ count: (result.count ?? 0) + 1 }),
+    name: 'Increment count while below endValue',
+    evaluate: async (context, result) => !result.flag && (result.count ?? 0) < context.endValue,
+    action: async (context, result) => ({ count: (result.count ?? 0) + 1 }),
   },
   {
-    name: 'Set flag when count equals 3',
-    evaluate: async (context, result) =>
-      Promise.resolve(result.count === context.endValue && !result.flag),
-    action: async () => Promise.resolve({ flag: true }),
+    name: 'Set flag when endValue is reached',
+    evaluate: async (context, result) => result.count === context.endValue && !result.flag,
+    action: async () => ({ flag: true }),
   },
 ];
 
@@ -94,10 +94,10 @@ More runnable examples live in the [examples/](https://github.com/arvarus/barn-b
 
 ### `new Engine(context, rules?, initialResult?)`
 
-| Parameter | Type | Description |
-|---|---|---|
-| `context` | `object` | Immutable input data (deep-frozen) |
-| `rules` | `Rule[]` | Ordered list of rules (default: `[]`) |
+| Parameter       | Type     | Description                           |
+| --------------- | -------- | ------------------------------------- |
+| `context`       | `object` | Immutable input data (deep-frozen)    |
+| `rules`         | `Rule[]` | Ordered list of rules (default: `[]`) |
 | `initialResult` | `object` | Starting result state (default: `{}`) |
 
 ### Rule shape
@@ -119,19 +119,19 @@ Rules may be synchronous or asynchronous, and both can be mixed. `this` is the r
 
 ### Engine methods
 
-| Method | Description |
-|---|---|
-| `setRules(rules)` | Replace the rule list (chainable) |
-| `setResult(result)` | Replace the current result (partial result accepted, chainable) |
-| `setInitialResult(result)` | Deprecated alias of `setResult(result)` |
-| `getResult()` | Return the current result |
-| `run(options?)` | Execute rules; resolves with the final result |
+| Method                     | Description                                                     |
+| -------------------------- | --------------------------------------------------------------- |
+| `setRules(rules)`          | Replace the rule list (chainable)                               |
+| `setResult(result)`        | Replace the current result (partial result accepted, chainable) |
+| `setInitialResult(result)` | Deprecated alias of `setResult(result)`                         |
+| `getResult()`              | Return the current result                                       |
+| `run(options?)`            | Execute rules; resolves with the final result                   |
 
 ### `RunOptions`
 
-| Option | Type | Default | Description |
-|---|---|---|---|
-| `maxIterations` | `number` | `1000` | Maximum rule executions; throws if exceeded (prevents infinite loops). Must be a non-negative integer, or `Infinity` to disable the guard on purpose. Anything else is rejected before any rule runs: `TypeError` if not a number (or `NaN`), `RangeError` if negative or fractional |
+| Option          | Type     | Default | Description                                                                                                                                                                                                                                                                          |
+| --------------- | -------- | ------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `maxIterations` | `number` | `1000`  | Maximum rule executions; throws if exceeded (prevents infinite loops). Must be a non-negative integer, or `Infinity` to disable the guard on purpose. Anything else is rejected before any rule runs: `TypeError` if not a number (or `NaN`), `RangeError` if negative or fractional |
 
 The merge of each `action` result is shallow, and an own `__proto__` key in the returned object is skipped. The result is not copied: `initialResult` is the result until the first merge, and `getResult()` / `run()` return the engine's internal object, so treat it as read-only and clone it if you need a snapshot (see [How it works](https://barn-benveg.arvarus.com/guide/how-it-works)).
 
@@ -145,13 +145,18 @@ The merge of each `action` result is shallow, and an own `__proto__` key in the 
 ## Development
 
 ```bash
-npm run compile   # compile TypeScript (bin/, tests excluded)
-npm test          # run tests with coverage (100% enforced)
-npm run lint      # lint
-npm run format    # format with Prettier
+npm run compile       # compile TypeScript to bin/ (tests excluded)
+npm test              # run tests with coverage (100% enforced)
+npm run lint          # lint
+npm run format        # format with Prettier (npm run format:check only checks)
+npm run docs:dev      # generate the API reference, then serve the docs site locally
+npm run docs:build    # generate the API reference and build the docs site
+npm run test:package  # pack, install and smoke-test the published package
 ```
 
 The package has no runtime dependencies. Tests enforce 100% code coverage (`coverageThreshold` in `jest.config.ts`).
+
+`bin/` is the build output (git-ignored, and the code published to npm). The [examples](https://github.com/arvarus/barn-benveg/tree/master/examples) import it, so run `npm run compile` before running them with `node examples/01-counter.js`.
 
 ## Contributing
 
@@ -159,19 +164,9 @@ Commits and pull request titles follow [Conventional Commits](https://www.conven
 
 Releases are automated by [release-please](https://github.com/googleapis/release-please): a release pull request is kept open on `master` (version bump and `CHANGELOG.md` from the commits); merging it creates the tag and the GitHub release, then publishes the package to npm.
 
-## History
+## Changelog
 
-- 4.0.x: (Breaking change) package renamed from `@arvarus/basic-rules-engine` to `@arvarus/barn-benveg` (API unchanged)
-- 3.0.x: 
-  - simplified build (no more `copyfiles`)
-  - `setInitialResult` accepts a partial result
-  - runnable `examples/` folder
-  - 100% coverage enforced, 
-  - `exports` field (internal modules like `deep-freeze` are no longer deep-importable)
-- 2.2.x: removed external `deep-freeze-strict` dependency (built-in implementation)
-- 2.1.x: `run` now accepts `RunOptions` (`maxIterations`)
-- 2.0.x: (Breaking change) `run` now returns the result
-- 1.0.x: initial version
+See [CHANGELOG.md](https://github.com/arvarus/barn-benveg/blob/master/CHANGELOG.md) and the [GitHub releases](https://github.com/arvarus/barn-benveg/releases).
 
 ## License
 

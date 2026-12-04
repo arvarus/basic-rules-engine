@@ -1,0 +1,26 @@
+# Weekly dependency update pull requests. Pull requests are squash-merged and their title becomes
+# the commit message, so the prefixes below keep it a valid Conventional Commits header
+# (checked by .github/workflows/pr-title.yml). Majors are not grouped: one pull request each.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    commit-message:
+      prefix: 'ci(deps)'
+    groups:
+      github-actions:
+        patterns: ['*']
+
+  - package-ecosystem: npm
+    directory: /
+    schedule:
+      interval: weekly
+    commit-message:
+      prefix: 'chore(deps)'
+      prefix-development: 'chore(deps-dev)'
+    groups:
+      npm-minor-patch:
+        patterns: ['*']
+        update-types: [minor, patch]

@@ -93,8 +93,22 @@ type Engine<C extends Context = Context, R extends Result = Result> = RuleEngine
  *
  * @example
  * ```ts
- * const engine = new Engine({ limit: 3 }, rules);
+ * import Engine, { type Rule } from '@arvarus/barn-benveg';
+ *
+ * type Context = { limit: number };
+ * type Result = { count: number };
+ *
+ * const rules: Array<Rule<Context, Result>> = [
+ *   {
+ *     name: 'Count up to the limit',
+ *     evaluate: async (context, result) => (result.count ?? 0) < context.limit,
+ *     action: async (context, result) => ({ count: (result.count ?? 0) + 1 }),
+ *   },
+ * ];
+ *
+ * const engine = new Engine<Context, Result>({ limit: 3 }, rules);
  * const result = await engine.run();
+ * // { count: 3 }
  * ```
  */
 const Engine: RuleEngineConstructor = class<
