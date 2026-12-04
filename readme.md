@@ -94,10 +94,10 @@ More runnable examples live in the [examples/](https://github.com/arvarus/barn-b
 
 ### `new Engine(context, rules?, initialResult?)`
 
-| Parameter | Type | Description |
-|---|---|---|
-| `context` | `object` | Immutable input data (deep-frozen) |
-| `rules` | `Rule[]` | Ordered list of rules (default: `[]`) |
+| Parameter       | Type     | Description                           |
+| --------------- | -------- | ------------------------------------- |
+| `context`       | `object` | Immutable input data (deep-frozen)    |
+| `rules`         | `Rule[]` | Ordered list of rules (default: `[]`) |
 | `initialResult` | `object` | Starting result state (default: `{}`) |
 
 ### Rule shape
@@ -113,18 +113,18 @@ More runnable examples live in the [examples/](https://github.com/arvarus/barn-b
 
 ### Engine methods
 
-| Method | Description |
-|---|---|
-| `setRules(rules)` | Replace the rule list (chainable) |
+| Method                     | Description                                                     |
+| -------------------------- | --------------------------------------------------------------- |
+| `setRules(rules)`          | Replace the rule list (chainable)                               |
 | `setInitialResult(result)` | Replace the current result (partial result accepted, chainable) |
-| `getResult()` | Return the current result |
-| `run(options?)` | Execute rules; resolves with the final result |
+| `getResult()`              | Return the current result                                       |
+| `run(options?)`            | Execute rules; resolves with the final result                   |
 
 ### `RunOptions`
 
-| Option | Type | Default | Description |
-|---|---|---|---|
-| `maxIterations` | `number` | `1000` | Maximum rule executions; throws if exceeded (prevents infinite loops). Must be a non-negative integer, or `Infinity` to disable the guard on purpose. Anything else is rejected before any rule runs: `TypeError` if not a number (or `NaN`), `RangeError` if negative or fractional |
+| Option          | Type     | Default | Description                                                                                                                                                                                                                                                                          |
+| --------------- | -------- | ------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `maxIterations` | `number` | `1000`  | Maximum rule executions; throws if exceeded (prevents infinite loops). Must be a non-negative integer, or `Infinity` to disable the guard on purpose. Anything else is rejected before any rule runs: `TypeError` if not a number (or `NaN`), `RangeError` if negative or fractional |
 
 The merge of each `action` result is shallow, and an own `__proto__` key in the returned object is skipped. The result is not copied: `initialResult` is the result until the first merge, and `getResult()` / `run()` return the engine's internal object, so treat it as read-only and clone it if you need a snapshot (see [How it works](https://barn-benveg.arvarus.com/guide/how-it-works)).
 
@@ -138,12 +138,13 @@ The merge of each `action` result is shallow, and an own `__proto__` key in the 
 ## Development
 
 ```bash
-npm run compile     # compile TypeScript to bin/ (tests excluded)
-npm test            # run tests with coverage (100% enforced)
-npm run lint        # lint
-npm run format      # format with Prettier
-npm run docs:dev    # generate the API reference, then serve the docs site locally
-npm run docs:build  # generate the API reference and build the docs site
+npm run compile       # compile TypeScript to bin/ (tests excluded)
+npm test              # run tests with coverage (100% enforced)
+npm run lint          # lint
+npm run format        # format with Prettier (npm run format:check only checks)
+npm run docs:dev      # generate the API reference, then serve the docs site locally
+npm run docs:build    # generate the API reference and build the docs site
+npm run test:package  # pack, install and smoke-test the published package
 ```
 
 The package has no runtime dependencies. Tests enforce 100% code coverage (`coverageThreshold` in `jest.config.ts`).
