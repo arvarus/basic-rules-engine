@@ -90,7 +90,9 @@ Treat the result as read-only outside of the engine, and clone it (for example w
 
 ## Evaluating a rule
 
-`evaluate` is asynchronous, so it can call a database or a service before answering. It must resolve to a boolean, and must not change the context or the result: it can be called many times, and its job is only to answer "does this rule apply now?".
+The engine awaits whatever `evaluate` returns, so it can call a database or a service before answering. The current TypeScript types ask for a `Promise<boolean>` (hence `async` in the examples), but at runtime a plain function that returns a boolean works too. It must produce a boolean, and must not change the context or the result: it can be called many times, and its job is only to answer "does this rule apply now?".
+
+Every iteration evaluates the rules again from the first one, so an expensive `evaluate` (a database call, for example) runs once in every iteration where no earlier rule applies, so possibly many times in a single `run()`. Keep it cheap: check a cheap guard on the result first, or keep the expensive value in the [swap buffer](#the-swap-buffer) so it is computed once.
 
 If `evaluate` or `action` throws (or rejects), `run()` rejects with the same error. The result keeps the updates merged before the failure.
 
