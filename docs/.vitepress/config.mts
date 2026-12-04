@@ -8,7 +8,7 @@ const typedocSidebarPath = fileURLToPath(
   new URL('../reference/api/typedoc-sidebar.json', import.meta.url),
 );
 const typedocSidebar: DefaultTheme.SidebarItem[] = existsSync(typedocSidebarPath)
-  ? JSON.parse(readFileSync(typedocSidebarPath, 'utf-8'))
+  ? (JSON.parse(readFileSync(typedocSidebarPath, 'utf-8')) as DefaultTheme.SidebarItem[])
   : [];
 
 // https://vitepress.dev/reference/site-config

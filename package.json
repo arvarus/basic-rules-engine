@@ -42,7 +42,8 @@
     "lint:fix": "eslint . --fix",
     "prepack": "npm run compile:clean && npm run compile",
     "test": "jest --coverage",
-    "test:package": "node scripts/check-package.mjs"
+    "test:package": "node scripts/check-package.mjs",
+    "typecheck": "tsc --noEmit"
   },
   "repository": {
     "type": "git",
