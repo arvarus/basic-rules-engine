@@ -1,0 +1,16 @@
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "noEmit": true,
+    "rootDir": ".",
+    "incremental": false,
+    "allowJs": false
+  },
+  "include": [
+    "src/**/*.ts",
+    "eslint.config.ts",
+    "jest.config.ts",
+    "commitlint.config.ts",
+    "docs/.vitepress/config.mts"
+  ]
+}

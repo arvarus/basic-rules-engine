@@ -49,22 +49,23 @@ describe('Engine', () => {
     rules = [
       {
         name: 'Init result',
-        evaluate: async (context, result): Promise<boolean> => result.count == undefined,
-        action: async (context): Promise<Partial<TestResult>> =>
+        evaluate: (_context, result): Promise<boolean> =>
+          Promise.resolve(result.count == undefined),
+        action: (context): Promise<Partial<TestResult>> =>
           Promise.resolve({ count: context.startValue, flag: false }),
       },
       {
         name: 'Increment count when less than 3',
-        evaluate: async (context, result): Promise<boolean> =>
+        evaluate: (context, result): Promise<boolean> =>
           Promise.resolve(result.flag !== true && (result.count ?? 0) < context.endValue),
-        action: async (context, result): Promise<Partial<TestResult>> =>
+        action: (_context, result): Promise<Partial<TestResult>> =>
           Promise.resolve({ count: (result.count ?? 0) + 1 }),
       },
       {
         name: 'Set flag when count equals 3',
-        evaluate: async (context, result): Promise<boolean> =>
+        evaluate: (context, result): Promise<boolean> =>
           Promise.resolve(result.count === context.endValue && !result.flag),
-        action: async (): Promise<Partial<TestResult>> => Promise.resolve({ flag: true }),
+        action: (): Promise<Partial<TestResult>> => Promise.resolve({ flag: true }),
       },
     ];
   });
@@ -160,10 +161,10 @@ describe('Engine', () => {
     const noUpdateRules: Array<Rule<TestContext, TestResult>> = [
       {
         name: 'No update',
-        evaluate: async (): Promise<boolean> => !fired,
-        action: async (): Promise<Partial<TestResult>> => {
+        evaluate: (): Promise<boolean> => Promise.resolve(!fired),
+        action: (): Promise<Partial<TestResult>> => {
           fired = true;
-          return undefined as unknown as Partial<TestResult>;
+          return Promise.resolve(undefined as unknown as Partial<TestResult>);
         },
       },
     ];
@@ -181,7 +182,7 @@ describe('Engine', () => {
       {
         name: 'Test Swap Buffer',
         swapBuffer: {},
-        evaluate: async function (context, result): Promise<boolean> {
+        evaluate: function (_context, result): Promise<boolean> {
           if (this.swapBuffer) {
             this.swapBuffer.temp = 42;
           } else {
@@ -189,8 +190,8 @@ describe('Engine', () => {
           }
           return Promise.resolve(result.count === undefined);
         },
-        action: async function (): Promise<Partial<TestResult>> {
-          return { count: this.swapBuffer?.temp };
+        action: function (): Promise<Partial<TestResult>> {
+          return Promise.resolve({ count: this.swapBuffer?.temp });
         },
       },
     ];
