@@ -1,6 +1,6 @@
 {
   "name": "@arvarus/barn-benveg",
-  "version": "4.0.2",
+  "version": "4.1.0",
   "description": "A simple, async rule engine for TypeScript/JavaScript",
   "keywords": [
     "rule engine",
