@@ -58,15 +58,13 @@ const rules = [
   {
     name: 'Init result',
     evaluate: async (context, result) => result.count == undefined,
-    action: async (context) =>
-      Promise.resolve({ count: context.startValue, flag: false }),
+    action: async (context) => Promise.resolve({ count: context.startValue, flag: false }),
   },
   {
     name: 'Increment count when less than 3',
     evaluate: async (context, result) =>
       Promise.resolve(result.flag !== true && (result.count ?? 0) < context.endValue),
-    action: async (context, result) =>
-      Promise.resolve({ count: (result.count ?? 0) + 1 }),
+    action: async (context, result) => Promise.resolve({ count: (result.count ?? 0) + 1 }),
   },
   {
     name: 'Set flag when count equals 3',
@@ -94,10 +92,10 @@ More runnable examples live in the [examples/](https://github.com/arvarus/barn-b
 
 ### `new Engine(context, rules?, initialResult?)`
 
-| Parameter | Type | Description |
-|---|---|---|
-| `context` | `object` | Immutable input data (deep-frozen) |
-| `rules` | `Rule[]` | Ordered list of rules (default: `[]`) |
+| Parameter       | Type     | Description                           |
+| --------------- | -------- | ------------------------------------- |
+| `context`       | `object` | Immutable input data (deep-frozen)    |
+| `rules`         | `Rule[]` | Ordered list of rules (default: `[]`) |
 | `initialResult` | `object` | Starting result state (default: `{}`) |
 
 ### Rule shape
@@ -113,18 +111,18 @@ More runnable examples live in the [examples/](https://github.com/arvarus/barn-b
 
 ### Engine methods
 
-| Method | Description |
-|---|---|
-| `setRules(rules)` | Replace the rule list (chainable) |
+| Method                     | Description                                                     |
+| -------------------------- | --------------------------------------------------------------- |
+| `setRules(rules)`          | Replace the rule list (chainable)                               |
 | `setInitialResult(result)` | Replace the current result (partial result accepted, chainable) |
-| `getResult()` | Return the current result |
-| `run(options?)` | Execute rules; resolves with the final result |
+| `getResult()`              | Return the current result                                       |
+| `run(options?)`            | Execute rules; resolves with the final result                   |
 
 ### `RunOptions`
 
-| Option | Type | Default | Description |
-|---|---|---|---|
-| `maxIterations` | `number` | `1000` | Maximum rule executions; throws if exceeded (prevents infinite loops). Must be a non-negative integer, or `Infinity` to disable the guard on purpose. Anything else is rejected before any rule runs: `TypeError` if not a number (or `NaN`), `RangeError` if negative or fractional |
+| Option          | Type     | Default | Description                                                                                                                                                                                                                                                                          |
+| --------------- | -------- | ------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `maxIterations` | `number` | `1000`  | Maximum rule executions; throws if exceeded (prevents infinite loops). Must be a non-negative integer, or `Infinity` to disable the guard on purpose. Anything else is rejected before any rule runs: `TypeError` if not a number (or `NaN`), `RangeError` if negative or fractional |
 
 The merge of each `action` result is shallow, and an own `__proto__` key in the returned object is skipped. The result is not copied: `initialResult` is the result until the first merge, and `getResult()` / `run()` return the engine's internal object, so treat it as read-only and clone it if you need a snapshot (see [How it works](https://barn-benveg.arvarus.com/guide/how-it-works)).
 
@@ -141,7 +139,8 @@ The merge of each `action` result is shallow, and an own `__proto__` key in the 
 npm run compile   # compile TypeScript (bin/, tests excluded)
 npm test          # run tests with coverage (100% enforced)
 npm run lint      # lint
-npm run format    # format with Prettier
+npm run format    # format with Prettier (npm run format:check only checks)
+npm run test:package  # pack, install and smoke-test the published package
 ```
 
 The package has no runtime dependencies. Tests enforce 100% code coverage (`coverageThreshold` in `jest.config.ts`).
@@ -155,11 +154,11 @@ Releases are automated by [release-please](https://github.com/googleapis/release
 ## History
 
 - 4.0.x: (Breaking change) package renamed from `@arvarus/basic-rules-engine` to `@arvarus/barn-benveg` (API unchanged)
-- 3.0.x: 
+- 3.0.x:
   - simplified build (no more `copyfiles`)
   - `setInitialResult` accepts a partial result
   - runnable `examples/` folder
-  - 100% coverage enforced, 
+  - 100% coverage enforced,
   - `exports` field (internal modules like `deep-freeze` are no longer deep-importable)
 - 2.2.x: removed external `deep-freeze-strict` dependency (built-in implementation)
 - 2.1.x: `run` now accepts `RunOptions` (`maxIterations`)

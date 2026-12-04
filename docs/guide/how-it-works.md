@@ -81,7 +81,7 @@ Because the result is built as rules run, a rule only sees a `Partial` of it: a 
 
 The engine does not copy the result it is given, so the object is shared with your code:
 
-- `new Engine(context, rules, initialResult)` and `setInitialResult(result)` keep **your object** as the current result. Until the first action is merged, the result *is* that object: a change you make to it is seen by the engine, and a change made through `getResult()` or by a rule is seen in your object;
+- `new Engine(context, rules, initialResult)` and `setInitialResult(result)` keep **your object** as the current result. Until the first action is merged, the result _is_ that object: a change you make to it is seen by the engine, and a change made through `getResult()` or by a rule is seen in your object;
 - after the first merge, the engine works on a new object, and your initial object is no longer touched;
 - `getResult()` and `run()` return the engine's **internal** result, not a copy. It is replaced after each merge, so a reference you keep goes stale as soon as `run()` is called again;
 - rules receive that same **live** object as `result`: it is neither copied nor frozen.
