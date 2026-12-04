@@ -44,7 +44,7 @@ await ruleEngine.run();
 console.log(ruleEngine.getResult());
 ```
 
-An engine runs one `run()` at a time: calling `run()`, `setRules()` or `setInitialResult()` while a run is in progress throws (or rejects) an `Error` instead of silently corrupting the run. The `rules` array is copied, and must be an array (`TypeError` otherwise). See [Running again](https://barn-benveg.arvarus.com/guide/how-it-works#running-again).
+An engine runs one `run()` at a time: calling `run()`, `setRules()` or `setResult()` while a run is in progress throws (or rejects) an `Error` instead of silently corrupting the run. The `rules` array is copied, and must be an array (`TypeError` otherwise). See [Running again](https://barn-benveg.arvarus.com/guide/how-it-works#running-again).
 
 ## Example
 
@@ -106,17 +106,24 @@ More runnable examples live in the [examples/](https://github.com/arvarus/barn-b
 {
   name?: string;
   swapBuffer?: object;          // mutable storage local to the rule, shared between evaluate and action
-  evaluate: (context, result) => Promise<boolean>;
-  action:   (context, result) => Promise<Partial<Result>>;
+  evaluate: (this: Rule, context, result) => boolean | Promise<boolean>;
+  action:   (this: Rule, context, result) => Partial<Result> | Promise<Partial<Result>>;
 }
 ```
+
+Rules may be synchronous or asynchronous, and both can be mixed. `this` is the rule, so write `evaluate` and `action` as regular functions (not arrow functions) to use `this.swapBuffer`.
+
+### The `Engine` type
+
+`Engine` is both the class and a type, so an engine can be annotated: `let engine: Engine<Context, Result>` (or just `Engine`).
 
 ### Engine methods
 
 | Method | Description |
 |---|---|
 | `setRules(rules)` | Replace the rule list (chainable) |
-| `setInitialResult(result)` | Replace the current result (partial result accepted, chainable) |
+| `setResult(result)` | Replace the current result (partial result accepted, chainable) |
+| `setInitialResult(result)` | Deprecated alias of `setResult(result)` |
 | `getResult()` | Return the current result |
 | `run(options?)` | Execute rules; resolves with the final result |
 
@@ -130,7 +137,7 @@ The merge of each `action` result is shallow, and an own `__proto__` key in the 
 
 ## Golden rules
 
-- The `evaluate` function must return a boolean
+- The `evaluate` function must return a boolean (or a promise of a boolean)
 - The `evaluate` function must not change the context or the result
 - The `action` function must not change the context or the result directly — return a partial result instead
 - Rules are evaluated in order; the first matching rule runs, then evaluation restarts from the top
