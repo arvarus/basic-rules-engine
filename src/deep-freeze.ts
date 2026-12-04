@@ -82,8 +82,7 @@ for (const name of Object.getOwnPropertyNames(globalThis)) {
 
 /** True for `Foo.prototype`, i.e. an object that is the `prototype` of its own `constructor`. */
 function isPrototypeObject(o: object): boolean {
-  const ctor = (Object.getOwnPropertyDescriptor(o, 'constructor') as PropertyDescriptor | undefined)
-    ?.value as unknown;
+  const ctor = Object.getOwnPropertyDescriptor(o, 'constructor')?.value as unknown;
   return typeof ctor === 'function' && (ctor as { prototype?: unknown }).prototype === o;
 }
 
