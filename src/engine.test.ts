@@ -14,7 +14,7 @@
  * You should have received a copy of the GNU General Public License
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
-import { Rule, Context, Result, SwapBuffer, RuleEngine } from './types.js';
+import { Rule, Context, Result, SwapBuffer } from './types.js';
 import Engine from './engine.js';
 
 // Define test-specific interfaces
@@ -27,12 +27,6 @@ interface TestResult extends Result {
   count: number;
   flag: boolean;
 }
-
-type EngineWithPrivates = RuleEngine<TestContext, TestResult> & {
-  context: TestContext;
-  result: TestResult;
-  rules: Array<Rule<TestContext, TestResult>>;
-};
 
 describe('Engine', () => {
   // Setup test variables
@@ -49,7 +43,7 @@ describe('Engine', () => {
     rules = [
       {
         name: 'Init result',
-        evaluate: async (context, result): Promise<boolean> => result.count == undefined,
+        evaluate: async (_context, result): Promise<boolean> => result.count == undefined,
         action: async (context): Promise<Partial<TestResult>> =>
           Promise.resolve({ count: context.startValue, flag: false }),
       },
@@ -57,7 +51,7 @@ describe('Engine', () => {
         name: 'Increment count when less than 3',
         evaluate: async (context, result): Promise<boolean> =>
           Promise.resolve(result.flag !== true && (result.count ?? 0) < context.endValue),
-        action: async (context, result): Promise<Partial<TestResult>> =>
+        action: async (_context, result): Promise<Partial<TestResult>> =>
           Promise.resolve({ count: (result.count ?? 0) + 1 }),
       },
       {
@@ -73,18 +67,76 @@ describe('Engine', () => {
     jest.restoreAllMocks();
   });
 
-  it('should initialize with provided context, rules, and result', () => {
-    const engine = new Engine(initialContext, rules, initialResult);
-    expect((engine as EngineWithPrivates).context).toEqual(initialContext);
-    expect((engine as EngineWithPrivates).rules).toEqual(rules);
-    expect((engine as EngineWithPrivates).result).toEqual(initialResult);
+  /** A rule that never applies and records what its `evaluate` receives. */
+  const probe = (
+    seen: Array<{ context: TestContext; result: Partial<TestResult> }>,
+  ): Rule<TestContext, TestResult> => ({
+    name: 'Probe',
+    evaluate: (context, result): Promise<boolean> => {
+      seen.push({ context, result });
+      return Promise.resolve(false);
+    },
+    action: (): Promise<Partial<TestResult>> => Promise.resolve({}),
   });
 
-  it('should initialize with empty values when not provided', () => {
+  it('should initialize with provided context, rules, and result', async () => {
+    const seen: Array<{ context: TestContext; result: Partial<TestResult> }> = [];
+    const engine = new Engine(initialContext, [probe(seen)], initialResult);
+    expect(engine.getResult()).toBe(initialResult);
+
+    await engine.run();
+
+    // The rule is evaluated with the given context and the given result
+    expect(seen).toHaveLength(1);
+    expect(seen[0].context).toEqual({ startValue: 0, endValue: 3 });
+    expect(seen[0].result).toBe(initialResult);
+  });
+
+  it('should initialize with empty values when not provided', async () => {
     const emptyEngine = new Engine(undefined as unknown as TestContext);
-    expect((emptyEngine as EngineWithPrivates).context).toEqual({});
-    expect((emptyEngine as EngineWithPrivates).rules).toEqual([]);
-    expect((emptyEngine as EngineWithPrivates).result).toEqual({});
+    expect(emptyEngine.getResult()).toEqual({});
+    await expect(emptyEngine.run()).resolves.toEqual({});
+
+    // An absent context (undefined or null) is replaced by an empty one
+    const seen: Array<{ context: TestContext; result: Partial<TestResult> }> = [];
+    await new Engine(undefined as unknown as TestContext, [probe(seen)]).run();
+    await new Engine(null as unknown as TestContext, [probe(seen)]).run();
+    expect(seen.map((entry) => entry.context)).toEqual([{}, {}]);
+  });
+
+  it('should give the rules a deep-frozen context that they cannot change', async () => {
+    const nested = { context: { startValue: 0, endValue: 3, nested: { list: [1] } } };
+    const seen: Array<{ context: TestContext; result: Partial<TestResult> }> = [];
+    await new Engine(nested.context, [probe(seen)]).run();
+
+    const received = seen[0].context as typeof nested.context;
+    expect(Object.isFrozen(received)).toBe(true);
+    expect(Object.isFrozen(received.nested)).toBe(true);
+    expect(Object.isFrozen(received.nested.list)).toBe(true);
+
+    // The test files are compiled as strict code, where writing to a frozen object throws
+    expect(() => {
+      received.startValue = 10;
+    }).toThrow(TypeError);
+    expect(() => {
+      received.nested.list.push(2);
+    }).toThrow(TypeError);
+    expect(received).toEqual({ startValue: 0, endValue: 3, nested: { list: [1] } });
+  });
+
+  it('should reject run() when a rule tries to change the context', async () => {
+    const tampering: Array<Rule<TestContext, TestResult>> = [
+      {
+        name: 'Tamper with the context',
+        evaluate: (context): Promise<boolean> => {
+          context.endValue = 99;
+          return Promise.resolve(true);
+        },
+        action: (): Promise<Partial<TestResult>> => Promise.resolve({}),
+      },
+    ];
+    await expect(new Engine(initialContext, tampering).run()).rejects.toThrow(TypeError);
+    expect(initialContext.endValue).toBe(3);
   });
 
   it('should set initial result with setInitialResult', () => {
@@ -94,16 +146,22 @@ describe('Engine', () => {
     expect(engine.getResult()).toEqual(newResult);
   });
 
-  it('should update rules with setRules', () => {
+  it('should update rules with setRules', async () => {
     const engine = new Engine(initialContext, rules, initialResult);
-    const newRules: Array<Rule<TestContext>> = [
+    let fired = false;
+    const newRules: Array<Rule<TestContext, TestResult>> = [
       {
-        evaluate: () => Promise.resolve(true),
-        action: () => Promise.resolve({}),
+        evaluate: () => Promise.resolve(!fired),
+        action: (): Promise<Partial<TestResult>> => {
+          fired = true;
+          return Promise.resolve({ count: 99 });
+        },
       },
     ];
     engine.setRules(newRules);
-    expect((engine as EngineWithPrivates).rules).toEqual(newRules);
+
+    // Only the new rules run: the former ones would have counted up to 3 and set the flag
+    await expect(engine.run()).resolves.toEqual({ count: 99 });
   });
 
   it('should return the result with getResult', () => {
@@ -181,7 +239,7 @@ describe('Engine', () => {
       {
         name: 'Test Swap Buffer',
         swapBuffer: {},
-        evaluate: async function (context, result): Promise<boolean> {
+        evaluate: async function (_context, result): Promise<boolean> {
           if (this.swapBuffer) {
             this.swapBuffer.temp = 42;
           } else {
@@ -387,8 +445,6 @@ describe('Engine', () => {
       const engine = new Engine(initialContext, given, initialResult);
       given.length = 0;
       await expect(engine.run()).resolves.toEqual({ count: 3, flag: true });
-      expect((engine as EngineWithPrivates).rules).not.toBe(given);
-      expect((engine as EngineWithPrivates).rules[0]).toBe(rules[0]);
     });
 
     it('should not be affected by a change of the array given to setRules', async () => {
@@ -396,7 +452,6 @@ describe('Engine', () => {
       const engine = new Engine(initialContext).setRules(given);
       given.length = 0;
       await expect(engine.run()).resolves.toEqual({ count: 3, flag: true });
-      expect((engine as EngineWithPrivates).rules).not.toBe(given);
     });
 
     it('should keep the default empty list when rules is undefined', async () => {
@@ -409,17 +464,21 @@ describe('Engine', () => {
       ['an object', {}, 'object'],
       ['a string', 'rules', 'string'],
       ['a function', (): [] => [], 'function'],
-    ])('should throw a TypeError when rules is %s', (_label, value, received): void => {
-      const rulesArg = value as unknown as Array<Rule<TestContext, TestResult>>;
-      const message = `Invalid rules: expected an array, received ${received}`;
-      expect(() => new Engine(initialContext, rulesArg)).toThrow(new TypeError(message));
-      expect(() => new Engine(initialContext, rulesArg)).toThrow(TypeError);
+    ])(
+      'should throw a TypeError when rules is %s',
+      async (_label, value, received): Promise<void> => {
+        const rulesArg = value as unknown as Array<Rule<TestContext, TestResult>>;
+        const message = `Invalid rules: expected an array, received ${received}`;
+        expect(() => new Engine(initialContext, rulesArg)).toThrow(new TypeError(message));
+        expect(() => new Engine(initialContext, rulesArg)).toThrow(TypeError);
 
-      const engine = new Engine(initialContext, rules);
-      expect(() => engine.setRules(rulesArg)).toThrow(new TypeError(message));
-      expect(() => engine.setRules(rulesArg)).toThrow(TypeError);
-      expect((engine as EngineWithPrivates).rules).toEqual(rules);
-    });
+        const engine = new Engine(initialContext, rules);
+        expect(() => engine.setRules(rulesArg)).toThrow(new TypeError(message));
+        expect(() => engine.setRules(rulesArg)).toThrow(TypeError);
+        // The rules of the engine are unchanged by the refused call
+        await expect(engine.run()).resolves.toEqual({ count: 3, flag: true });
+      },
+    );
 
     it('should not freeze the context when the rules are invalid', () => {
       const context = { startValue: 0, endValue: 3 };
@@ -567,7 +626,6 @@ describe('Engine', () => {
       expect(() => engine.setRules([])).toThrow(
         new Error('Cannot call setRules() while a run is in progress on this engine'),
       );
-      expect((engine as EngineWithPrivates).rules).toHaveLength(1);
       gate.open();
 
       await expect(first).resolves.toEqual({ count: 3 });
@@ -611,6 +669,407 @@ describe('Engine', () => {
 
       gate.open();
       await expect(busyRun).resolves.toEqual({ count: 3 });
+    });
+  });
+});
+
+// Each guarantee written in docs/guide/how-it-works.md, checked through the public API only.
+describe('Engine guarantees', () => {
+  let context: TestContext;
+
+  beforeEach(() => {
+    context = { startValue: 0, endValue: 3 };
+  });
+
+  interface Counter {
+    executions: number;
+  }
+
+  /** Counts up to `target` one by one: it needs exactly `target` executions. */
+  const countTo = (
+    target: number,
+    counter: Counter = { executions: 0 },
+  ): Array<Rule<TestContext, TestResult>> => [
+    {
+      name: `Count to ${target}`,
+      evaluate: (_context, result): Promise<boolean> =>
+        Promise.resolve((result.count ?? 0) < target),
+      action: (_context, result): Promise<Partial<TestResult>> => {
+        counter.executions++;
+        return Promise.resolve({ count: (result.count ?? 0) + 1 });
+      },
+    },
+  ];
+
+  /** A rule that logs its evaluations and executions, and applies while `applies` holds. */
+  const logged = (
+    name: string,
+    log: string[],
+    applies: (result: Partial<TestResult>) => boolean,
+    update: Partial<TestResult>,
+  ): Rule<TestContext, TestResult> => ({
+    name,
+    evaluate: (_context, result): Promise<boolean> => {
+      log.push(`eval:${name}`);
+      return Promise.resolve(applies(result));
+    },
+    action: (): Promise<Partial<TestResult>> => {
+      log.push(`run:${name}`);
+      return Promise.resolve(update);
+    },
+  });
+
+  describe('error paths', () => {
+    const failures: Array<[string, (error: Error) => Rule<TestContext, TestResult>]> = [
+      [
+        'evaluate rejects',
+        (error): Rule<TestContext, TestResult> => ({
+          evaluate: (): Promise<boolean> => Promise.reject(error),
+          action: (): Promise<Partial<TestResult>> => Promise.resolve({}),
+        }),
+      ],
+      [
+        'evaluate throws synchronously',
+        (error): Rule<TestContext, TestResult> => ({
+          evaluate: (): Promise<boolean> => {
+            throw error;
+          },
+          action: (): Promise<Partial<TestResult>> => Promise.resolve({}),
+        }),
+      ],
+      [
+        'action rejects',
+        (error): Rule<TestContext, TestResult> => ({
+          evaluate: (_context, result): Promise<boolean> => Promise.resolve(result.count === 1),
+          action: (): Promise<Partial<TestResult>> => Promise.reject(error),
+        }),
+      ],
+      [
+        'action throws synchronously',
+        (error): Rule<TestContext, TestResult> => ({
+          evaluate: (_context, result): Promise<boolean> => Promise.resolve(result.count === 1),
+          action: (): Promise<Partial<TestResult>> => {
+            throw error;
+          },
+        }),
+      ],
+    ];
+
+    it.each(failures)(
+      'should reject run() with the same error when %s, keeping the earlier updates',
+      async (_label, makeFailing): Promise<void> => {
+        const error = new Error('boom');
+        const setCount: Rule<TestContext, TestResult> = {
+          name: 'Set count',
+          evaluate: (_context, result): Promise<boolean> =>
+            Promise.resolve(result.count === undefined),
+          action: (): Promise<Partial<TestResult>> => Promise.resolve({ count: 1, flag: false }),
+        };
+        const engine = new Engine(context, [setCount, makeFailing(error)]);
+
+        // The very same error, not a wrapper
+        await expect(engine.run()).rejects.toBe(error);
+        // The update merged before the failure is kept
+        expect(engine.getResult()).toEqual({ count: 1, flag: false });
+      },
+    );
+
+    it.each(failures.filter(([label]) => label.startsWith('evaluate')))(
+      'should leave the initial result as it is when %s on the first evaluation',
+      async (_label, makeFailing): Promise<void> => {
+        const error = new Error('boom');
+        const engine = new Engine(context, [makeFailing(error)], { count: 7 });
+
+        await expect(engine.run()).rejects.toBe(error);
+        expect(engine.getResult()).toEqual({ count: 7 });
+      },
+    );
+
+    it('should reject with a value that is not an Error as it is', async () => {
+      const reason = { code: 'plain failure' };
+      const failing: Array<Rule<TestContext, TestResult>> = [
+        {
+          evaluate: (): Promise<boolean> => Promise.resolve(true),
+          action: (): Promise<Partial<TestResult>> => Promise.reject(reason as unknown as Error),
+        },
+      ];
+      await expect(new Engine(context, failing).run()).rejects.toBe(reason);
+    });
+
+    it('should not evaluate the rules that follow a failing evaluate', async () => {
+      const log: string[] = [];
+      const failing: Rule<TestContext, TestResult> = {
+        name: 'failing',
+        evaluate: (): Promise<boolean> => Promise.reject(new Error('boom')),
+        action: (): Promise<Partial<TestResult>> => Promise.resolve({}),
+      };
+      const engine = new Engine(context, [failing, logged('after', log, () => true, {})]);
+
+      await expect(engine.run()).rejects.toThrow('boom');
+      expect(log).toEqual([]);
+    });
+  });
+
+  describe('iteration limit boundary', () => {
+    it.each([2, 5, 10])(
+      'should succeed with exactly %i executions allowed and throw with one fewer',
+      async (needed): Promise<void> => {
+        const enough: Counter = { executions: 0 };
+        await expect(
+          new Engine(context, countTo(needed, enough)).run({ maxIterations: needed }),
+        ).resolves.toEqual({ count: needed });
+        expect(enough.executions).toBe(needed);
+
+        const notEnough: Counter = { executions: 0 };
+        const engine = new Engine(context, countTo(needed, notEnough));
+        await expect(engine.run({ maxIterations: needed - 1 })).rejects.toThrow(
+          'Rule engine exceeded maximum number of iterations',
+        );
+        // The guard stops the executions at the limit, and the updates made so far are kept
+        expect(notEnough.executions).toBe(needed - 1);
+        expect(engine.getResult()).toEqual({ count: needed - 1 });
+      },
+    );
+
+    it('should count the rule executions, not the evaluations', async () => {
+      const log: string[] = [];
+      const idle = logged('idle', log, () => false, {});
+      // 1 execution is needed, with several evaluations around it: a limit of 1 is enough
+      const engine = new Engine(context, [idle, ...countTo(1)]);
+      await expect(engine.run({ maxIterations: 1 })).resolves.toEqual({ count: 1 });
+      expect(log.length).toBeGreaterThan(1);
+    });
+  });
+
+  describe('order is priority', () => {
+    it('should execute the first of two matching rules first, then restart from the top', async () => {
+      const log: string[] = [];
+      const first = logged('first', log, (result) => result.count === undefined, { count: 1 });
+      const second = logged('second', log, (result) => result.flag === undefined, { flag: true });
+      const engine = new Engine(context, [first, second]);
+
+      await expect(engine.run()).resolves.toEqual({ count: 1, flag: true });
+      expect(log).toEqual([
+        'eval:first', // both rules apply: the first one wins
+        'run:first',
+        'eval:first', // evaluation restarts from the top
+        'eval:second',
+        'run:second',
+        'eval:first',
+        'eval:second', // none applies: the run ends
+      ]);
+    });
+
+    it('should execute the rules in the opposite order when the list is reversed', async () => {
+      const log: string[] = [];
+      const first = logged('first', log, (result) => result.count === undefined, { count: 1 });
+      const second = logged('second', log, (result) => result.flag === undefined, { flag: true });
+
+      await new Engine(context, [second, first]).run();
+      expect(log.filter((entry) => entry.startsWith('run:'))).toEqual(['run:second', 'run:first']);
+    });
+
+    it('should let an earlier rule apply again as soon as a later one changed the result', async () => {
+      const log: string[] = [];
+      const early = logged('early', log, (result) => result.flag === true && !result.count, {
+        count: 1,
+      });
+      const late = logged('late', log, (result) => result.flag === undefined, { flag: true });
+      const engine = new Engine(context, [early, late]);
+
+      await expect(engine.run()).resolves.toEqual({ count: 1, flag: true });
+      expect(log).toEqual([
+        'eval:early', // does not apply yet
+        'eval:late',
+        'run:late',
+        'eval:early', // applies now, before the rules that follow it
+        'run:early',
+        'eval:early',
+        'eval:late',
+      ]);
+    });
+  });
+
+  describe('swap buffer', () => {
+    interface Tally extends SwapBuffer {
+      evaluations: number;
+      seenByAction: number[];
+    }
+
+    /** Counts to 3, tallying in its buffer the evaluations made so far at each execution. */
+    const tallyRule = (): Rule<TestContext, TestResult, Tally> => ({
+      name: 'Tally',
+      swapBuffer: { evaluations: 0, seenByAction: [] },
+      evaluate: function (_context, result): Promise<boolean> {
+        (this.swapBuffer as Tally).evaluations++;
+        return Promise.resolve((result.count ?? 0) < 3);
+      },
+      action: function (_context, result): Promise<Partial<TestResult>> {
+        const buffer = this.swapBuffer as Tally;
+        buffer.seenByAction.push(buffer.evaluations);
+        return Promise.resolve({ count: (result.count ?? 0) + 1 });
+      },
+    });
+
+    it('should keep its content between the iterations of a run', async () => {
+      const rule = tallyRule();
+      await expect(new Engine(context, [rule]).run()).resolves.toEqual({ count: 3 });
+
+      // Each action sees what the evaluations before it stored: nothing is reset in between
+      expect(rule.swapBuffer).toEqual({ evaluations: 4, seenByAction: [1, 2, 3] });
+    });
+
+    it('should keep its content between the calls to run()', async () => {
+      const rule = tallyRule();
+      const engine = new Engine(context, [rule]);
+
+      await engine.run();
+      await engine.setInitialResult({}).run();
+
+      expect(rule.swapBuffer).toEqual({ evaluations: 8, seenByAction: [1, 2, 3, 5, 6, 7] });
+    });
+
+    it('should evaluate the earlier rules at every iteration', async () => {
+      const log: string[] = [];
+      const idle = logged('idle', log, () => false, {});
+      await new Engine(context, [idle, tallyRule()]).run();
+
+      // 3 executions, then the final pass in which no rule applies
+      expect(log).toEqual(['eval:idle', 'eval:idle', 'eval:idle', 'eval:idle']);
+    });
+
+    it('should not share the buffer of a rule with another rule', async () => {
+      const one = tallyRule();
+      const other = tallyRule();
+      await new Engine(context, [one]).run();
+
+      expect(one.swapBuffer?.evaluations).toBe(4);
+      expect(other.swapBuffer?.evaluations).toBe(0);
+    });
+  });
+
+  describe('running again', () => {
+    it('should continue from the result of the previous run', async () => {
+      const counter: Counter = { executions: 0 };
+      const engine = new Engine(context, countTo(3, counter));
+
+      await expect(engine.run()).resolves.toEqual({ count: 3 });
+      await expect(engine.run()).resolves.toEqual({ count: 3 });
+
+      // The second run starts from { count: 3 }: the rule no longer applies
+      expect(counter.executions).toBe(3);
+    });
+
+    it('should let new rules see what the previous run left in the result', async () => {
+      const engine = new Engine(context, countTo(3));
+      await engine.run();
+
+      const double: Array<Rule<TestContext, TestResult>> = [
+        {
+          name: 'Double the count',
+          evaluate: (_context, result): Promise<boolean> =>
+            Promise.resolve(result.count === 3 && result.flag === undefined),
+          action: (_context, result): Promise<Partial<TestResult>> =>
+            Promise.resolve({ count: (result.count ?? 0) * 2, flag: true }),
+        },
+      ];
+
+      await expect(engine.setRules(double).run()).resolves.toEqual({ count: 6, flag: true });
+      expect(engine.getResult()).toEqual({ count: 6, flag: true });
+    });
+
+    it('should start again from the new result after setInitialResult', async () => {
+      const counter: Counter = { executions: 0 };
+      const engine = new Engine(context, countTo(3, counter));
+
+      await engine.run();
+      await expect(engine.setInitialResult({ count: 1 }).run()).resolves.toEqual({ count: 3 });
+      expect(counter.executions).toBe(5);
+    });
+  });
+
+  describe('synchronous rule functions', () => {
+    // The types currently require functions that return a Promise, while the engine awaits what
+    // they return, so plain values work at runtime. A separate ticket widens the types: until
+    // then, a cast is needed.
+    it('should run rules whose evaluate and action are synchronous', async () => {
+      const syncRules = [
+        {
+          name: 'Synchronous count to 3',
+          evaluate: (_context: TestContext, result: Partial<TestResult>): boolean =>
+            (result.count ?? 0) < 3,
+          action: (_context: TestContext, result: Partial<TestResult>): Partial<TestResult> => ({
+            count: (result.count ?? 0) + 1,
+          }),
+        },
+      ] as unknown as Array<Rule<TestContext, TestResult>>;
+
+      await expect(new Engine(context, syncRules).run()).resolves.toEqual({ count: 3 });
+    });
+
+    it('should run a mix of synchronous and asynchronous rules, and use the swap buffer', async () => {
+      const mixed = [
+        {
+          name: 'Synchronous evaluate, asynchronous action',
+          swapBuffer: { step: 2 },
+          evaluate: function (_context: TestContext, result: Partial<TestResult>): boolean {
+            return result.count === undefined;
+          },
+          action: function (this: { swapBuffer: { step: number } }): Promise<Partial<TestResult>> {
+            return Promise.resolve({ count: this.swapBuffer.step });
+          },
+        },
+        {
+          name: 'Asynchronous evaluate, synchronous action',
+          evaluate: (_context: TestContext, result: Partial<TestResult>): Promise<boolean> =>
+            Promise.resolve(result.count === 2 && result.flag === undefined),
+          action: (): Partial<TestResult> => ({ flag: true }),
+        },
+      ] as unknown as Array<Rule<TestContext, TestResult>>;
+
+      await expect(new Engine(context, mixed).run()).resolves.toEqual({ count: 2, flag: true });
+    });
+
+    it('should accept a synchronous action that returns nothing', async () => {
+      let fired = false;
+      const silent = [
+        {
+          evaluate: (): boolean => !fired,
+          action: (): void => {
+            fired = true;
+          },
+        },
+      ] as unknown as Array<Rule<TestContext, TestResult>>;
+
+      await expect(new Engine(context, silent, { count: 1 }).run()).resolves.toEqual({ count: 1 });
+    });
+  });
+
+  describe('initial result', () => {
+    it('should not mutate the initial result given to the constructor', async () => {
+      const initial: Partial<TestResult> = { count: 0, flag: false };
+      const snapshot = structuredClone(initial);
+      const engine = new Engine(context, countTo(3), initial);
+
+      const result = await engine.run();
+
+      expect(result).toEqual({ count: 3, flag: false });
+      expect(result).not.toBe(initial);
+      expect(initial).toEqual(snapshot);
+    });
+
+    it('should not mutate the result given to setInitialResult', async () => {
+      const initial: Partial<TestResult> = { count: 1 };
+      const engine = new Engine(context, countTo(3)).setInitialResult(initial);
+
+      await expect(engine.run()).resolves.toEqual({ count: 3 });
+      expect(initial).toEqual({ count: 1 });
+    });
+
+    it('should work with a frozen initial result, which proves it is not written to', async () => {
+      const initial: Partial<TestResult> = Object.freeze({ count: 0 });
+      await expect(new Engine(context, countTo(3), initial).run()).resolves.toEqual({ count: 3 });
+      expect(initial).toEqual({ count: 0 });
     });
   });
 });
