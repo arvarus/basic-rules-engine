@@ -72,15 +72,22 @@ type Rule<
   /** Optional mutable storage local to the rule, shared between `evaluate` and `action`. */
   swapBuffer?: S;
   /**
-   * Tells whether the rule applies. It must resolve to a boolean and must not change the context
-   * or the result.
+   * Tells whether the rule applies. It may be synchronous or asynchronous: return a boolean, or a
+   * promise of a boolean. It must not change the context or the result.
+   *
+   * The engine calls it as a method of the rule, so `this` is the rule (typed as such): use a
+   * regular function, not an arrow function, to reach `this.swapBuffer`.
    */
-  evaluate: (context: C, result: Partial<R>) => Promise<boolean>;
+  evaluate(this: Rule<C, R, S>, context: C, result: Partial<R>): boolean | Promise<boolean>;
   /**
-   * Computes the update to apply when the rule applies. It must not change the context or the
-   * result: return the properties to set, which are merged into the result.
+   * Computes the update to apply when the rule applies. It may be synchronous or asynchronous:
+   * return the update, or a promise of it. It must not change the context or the result: return the
+   * properties to set, which are merged into the result.
+   *
+   * The engine calls it as a method of the rule, so `this` is the rule (typed as such): use a
+   * regular function, not an arrow function, to reach `this.swapBuffer`.
    */
-  action: (context: C, result: Partial<R>) => Promise<Partial<R>>;
+  action(this: Rule<C, R, S>, context: C, result: Partial<R>): Partial<R> | Promise<Partial<R>>;
 };
 
 /**
@@ -114,6 +121,15 @@ type RuleEngine<C extends Context = Context, R extends Result = Result> = {
    * @returns The engine, for chaining.
    * @throws Error if a run is in progress: the result cannot be replaced while rules are running.
    */
+  setResult: (result: Partial<R>) => RuleEngine<C, R>;
+  /**
+   * Replaces the current result: an alias of {@link RuleEngine.setResult}, with the same behavior.
+   *
+   * @param result - The new result, which may be partial.
+   * @returns The engine, for chaining.
+   * @throws Error if a run is in progress: the result cannot be replaced while rules are running.
+   * @deprecated Use {@link RuleEngine.setResult | setResult()}.
+   */
   setInitialResult: (result: Partial<R>) => RuleEngine<C, R>;
   /**
    * Replaces the list of rules.
@@ -130,7 +146,7 @@ type RuleEngine<C extends Context = Context, R extends Result = Result> = {
    * `action` executed and merged into the result, then the evaluation restarts from the first rule.
    *
    * The merge is shallow, and an own `__proto__` key returned by an `action` is skipped. The result
-   * is not copied when the engine is given it: `initialResult` (or `setInitialResult`'s argument) is
+   * is not copied when the engine is given it: `initialResult` (or `setResult`'s argument) is
    * the result until the first merge, `getResult()` returns the engine's own object, and rules
    * receive the live result.
    *

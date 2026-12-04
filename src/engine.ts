@@ -80,6 +80,15 @@ function sanitizeUpdate<R extends Result>(update: Partial<R>): Partial<R> {
 }
 
 /**
+ * An engine instance: the type of `new Engine(...)`, so that `let engine: Engine` and
+ * `Engine<Context, Result>` can be written. It is the same type as {@link RuleEngine}.
+ *
+ * @typeParam C - Type of the context.
+ * @typeParam R - Type of the result.
+ */
+type Engine<C extends Context = Context, R extends Result = Result> = RuleEngine<C, R>;
+
+/**
  * The rule engine, which is the default export of the package.
  *
  * @example
@@ -118,6 +127,13 @@ const Engine: RuleEngineConstructor = class<
     this.result = initialResult;
   }
 
+  setResult(result: Partial<R>): RuleEngine<C, R> {
+    this.assertNotRunning('setResult()');
+    this.result = result;
+    return this;
+  }
+
+  /** @deprecated Use {@link setResult}. */
   setInitialResult(result: Partial<R>): RuleEngine<C, R> {
     this.assertNotRunning('setInitialResult()');
     this.result = result;

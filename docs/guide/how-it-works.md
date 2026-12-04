@@ -6,8 +6,8 @@ barn-benveg is a small loop around three inputs: a **context**, an ordered list 
 
 When you call `run()`, the engine repeats the following until no rule applies:
 
-1. Go through the rules **in order**, from the first one, and call `evaluate(context, result)` on each. Stop at the first rule that resolves to `true`. If there is none, `run()` resolves with the current result.
-2. Call that rule's `action(context, result)`, which resolves to a partial result.
+1. Go through the rules **in order**, from the first one, and call `evaluate(context, result)` on each. Stop at the first rule that returns (or resolves to) `true`. If there is none, `run()` resolves with the current result.
+2. Call that rule's `action(context, result)`, which returns (or resolves to) a partial result.
 3. Merge the partial result into the result, then go back to step 1.
 
 ```
@@ -81,7 +81,7 @@ Because the result is built as rules run, a rule only sees a `Partial` of it: a 
 
 The engine does not copy the result it is given, so the object is shared with your code:
 
-- `new Engine(context, rules, initialResult)` and `setInitialResult(result)` keep **your object** as the current result. Until the first action is merged, the result _is_ that object: a change you make to it is seen by the engine, and a change made through `getResult()` or by a rule is seen in your object;
+- `new Engine(context, rules, initialResult)` and `setResult(result)` keep **your object** as the current result. Until the first action is merged, the result _is_ that object: a change you make to it is seen by the engine, and a change made through `getResult()` or by a rule is seen in your object;
 - after the first merge, the engine works on a new object, and your initial object is no longer touched;
 - `getResult()` and `run()` return the engine's **internal** result, not a copy. It is replaced after each merge, so a reference you keep goes stale as soon as `run()` is called again;
 - rules receive that same **live** object as `result`: it is neither copied nor frozen.
@@ -90,7 +90,7 @@ Treat the result as read-only outside of the engine, and clone it (for example w
 
 ## Evaluating a rule
 
-The engine awaits whatever `evaluate` returns, so it can call a database or a service before answering. The current TypeScript types ask for a `Promise<boolean>` (hence `async` in the examples), but at runtime a plain function that returns a boolean works too. It must produce a boolean, and must not change the context or the result: it can be called many times, and its job is only to answer "does this rule apply now?".
+`evaluate` can be synchronous or asynchronous: return a boolean, or a promise of a boolean, so it can call a database or a service before answering. It must not change the context or the result: it can be called many times, and its job is only to answer "does this rule apply now?". `action` follows the same rule: it returns the update, or a promise of it. The engine awaits both, so synchronous and asynchronous rules can be mixed in the same list. The TypeScript types accept both forms, and so does the runtime.
 
 Every iteration evaluates the rules again from the first one, so an expensive `evaluate` (a database call, for example) runs once in every iteration where no earlier rule applies, so possibly many times in a single `run()`. Keep it cheap: check a cheap guard on the result first, or keep the expensive value in the [swap buffer](#the-swap-buffer) so it is computed once.
 
@@ -100,7 +100,9 @@ If `evaluate` or `action` throws (or rejects), `run()` rejects with the same err
 
 A rule can have a `swapBuffer`: an object that belongs to that rule and that, unlike the context and the result, is meant to be mutated. It is shared between the rule's `evaluate` and `action`, which is useful when `evaluate` computes something that `action` needs, so you do not compute it twice.
 
-The engine calls `rule.evaluate(...)` and `rule.action(...)` as methods of the rule, so the buffer is reached through `this.swapBuffer`. This means these two functions must be regular `function`s: arrow functions have no `this`.
+The engine calls `rule.evaluate(...)` and `rule.action(...)` as methods of the rule, so the buffer is reached through `this.swapBuffer`. This means these two functions must be regular `function`s (or methods): arrow functions have no `this`. `this` is typed as the rule itself, so `this.swapBuffer` has the type of the rule's swap buffer (it is optional in `Rule`, so check it or use `?.` before reading it).
+
+A function declared on its own can be used as `evaluate` or `action` too, provided it declares `this: Rule<Context, Result, Buffer>`.
 
 ```ts
 {
@@ -143,30 +145,30 @@ A `NaN` or a string used to disable the check silently, which let an always-true
 `run()` works on the engine's current result, so you can call it again after changing something:
 
 - `setRules(rules)` replaces the rules. The array is **copied** (the rule objects are not), so changing your array afterwards has no effect on the engine. The same applies to the `rules` given to the constructor;
-- `setInitialResult(result)` replaces the current result (it does not merge with the existing one);
+- `setResult(result)` replaces the current result (it does not merge with the existing one). `setInitialResult(result)` does the same and is deprecated;
 - both return the engine, so calls can be chained.
 
 ```ts
-const result = await engine.setRules(otherRules).setInitialResult({}).run();
+const result = await engine.setRules(otherRules).setResult({}).run();
 ```
 
-Without `setInitialResult`, a second `run()` starts from the result of the first one: rules that no longer apply will not run again, and new rules only see what is already there.
+Without `setResult`, a second `run()` starts from the result of the first one: rules that no longer apply will not run again, and new rules only see what is already there.
 
 ### One run at a time
 
 An engine keeps its state (the rules, the current result and the rules' swap buffers) while it runs, so it is **not re-entrant**: it can only run once at a time. Two overlapping runs on the same engine would interleave their iterations and corrupt each other, so the engine refuses them instead:
 
 - calling `run()` while a run is in progress rejects at once with `Error('Cannot call run() while a run is in progress on this engine')`, without evaluating any rule. The run already in progress is not affected;
-- calling `setRules()` or `setInitialResult()` while a run is in progress throws synchronously (`Error('Cannot call setRules() while a run is in progress on this engine')`, and the same message with `setInitialResult()`). Replacing the rules or the result under a running engine is a programming error: the update would be lost or would change the rules halfway, so it is refused rather than silently ignored;
+- calling `setRules()` or `setResult()` while a run is in progress throws synchronously (`Error('Cannot call setRules() while a run is in progress on this engine')`, and the same message with `setResult()`, or `setInitialResult()` when you call that one). Replacing the rules or the result under a running engine is a programming error: the update would be lost or would change the rules halfway, so it is refused rather than silently ignored;
 - the engine is usable again as soon as the run settles, whether it resolved or rejected (a rule error or the iteration limit does not lock it). Await the run before changing the engine, or use one engine per concurrent job;
 - constructing an engine, and calling `getResult()`, are always allowed.
 
 ```ts
 const running = engine.run();
 engine.run(); // rejects: a run is already in progress
-engine.setInitialResult({}); // throws: a run is in progress
+engine.setResult({}); // throws: a run is in progress
 await running; // the first run is not affected
-engine.setInitialResult({}); // fine
+engine.setResult({}); // fine
 ```
 
 ### Invalid rules

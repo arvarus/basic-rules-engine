@@ -19,14 +19,14 @@ hero:
 features:
   - title: Rules, not control flow
     details: Each rule is a condition (evaluate) and an update (action). The engine decides which one runs next.
-  - title: Async by design
-    details: Both evaluate and action return promises, so rules can query a database or call a service.
+  - title: Sync or async
+    details: Rules can be plain functions or return promises, so they can also query a database or call a service.
   - title: Immutable context
     details: The input is deep-frozen, and rules only ever return partial updates that are merged into the result.
   - title: Safe loops
     details: A configurable iteration limit stops rule sets that never converge.
   - title: Fully typed
-    details: Written in TypeScript, with generic types for the context, the result and the swap buffer.
+    details: Written in TypeScript, with generic types for the context, the result and the swap buffer. Engine is a type too.
   - title: Zero dependencies
     details: No runtime dependency, and 100% test coverage enforced in CI.
 ---
