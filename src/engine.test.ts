@@ -989,11 +989,10 @@ describe('Engine guarantees', () => {
   });
 
   describe('synchronous rule functions', () => {
-    // The types currently require functions that return a Promise, while the engine awaits what
-    // they return, so plain values work at runtime. A separate ticket widens the types: until
-    // then, a cast is needed.
+    // The types accept functions that return a plain value as well as a Promise, and the engine
+    // awaits what they return.
     it('should run rules whose evaluate and action are synchronous', async () => {
-      const syncRules = [
+      const syncRules: Array<Rule<TestContext, TestResult>> = [
         {
           name: 'Synchronous count to 3',
           evaluate: (_context: TestContext, result: Partial<TestResult>): boolean =>
@@ -1002,21 +1001,21 @@ describe('Engine guarantees', () => {
             count: (result.count ?? 0) + 1,
           }),
         },
-      ] as unknown as Array<Rule<TestContext, TestResult>>;
+      ];
 
       await expect(new Engine(context, syncRules).run()).resolves.toEqual({ count: 3 });
     });
 
     it('should run a mix of synchronous and asynchronous rules, and use the swap buffer', async () => {
-      const mixed = [
+      const mixed: Array<Rule<TestContext, TestResult>> = [
         {
           name: 'Synchronous evaluate, asynchronous action',
           swapBuffer: { step: 2 },
           evaluate: function (_context: TestContext, result: Partial<TestResult>): boolean {
             return result.count === undefined;
           },
-          action: function (this: { swapBuffer: { step: number } }): Promise<Partial<TestResult>> {
-            return Promise.resolve({ count: this.swapBuffer.step });
+          action: function (this: Rule<TestContext, TestResult>): Promise<Partial<TestResult>> {
+            return Promise.resolve({ count: (this.swapBuffer as { step: number }).step });
           },
         },
         {
@@ -1025,21 +1024,23 @@ describe('Engine guarantees', () => {
             Promise.resolve(result.count === 2 && result.flag === undefined),
           action: (): Partial<TestResult> => ({ flag: true }),
         },
-      ] as unknown as Array<Rule<TestContext, TestResult>>;
+      ];
 
       await expect(new Engine(context, mixed).run()).resolves.toEqual({ count: 2, flag: true });
     });
 
     it('should accept a synchronous action that returns nothing', async () => {
       let fired = false;
-      const silent = [
+      const silent: Array<Rule<TestContext, TestResult>> = [
         {
           evaluate: (): boolean => !fired,
-          action: (): void => {
+          action: (): Partial<TestResult> => {
             fired = true;
+            // A JavaScript caller may return nothing, which the types do not allow
+            return undefined as unknown as Partial<TestResult>;
           },
         },
-      ] as unknown as Array<Rule<TestContext, TestResult>>;
+      ];
 
       await expect(new Engine(context, silent, { count: 1 }).run()).resolves.toEqual({ count: 1 });
     });
